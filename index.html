@@ -349,17 +349,17 @@ const idb = {
   async set(k, v){ const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
 };
 const SLOTS = [['join','Join'], ['countdown','Countdown'], ['reveal','Reveal'], ['leaderboard','Leaderboard']];
-let pack = {music: [], lobby: null, join: null, countdown: null, reveal: null, leaderboard: null};
+let pack = {music: [], lobby: null, final: null, join: null, countdown: null, reveal: null, leaderboard: null};
 function normPack(p){
   const ok = x => (x && typeof x.data === 'string' && /^data:audio\/[\w.+-]+;base64,/.test(x.data)) ? {name: String(x.name || 'Sound').slice(0,80), data: x.data} : null;
   p = p || {};
-  return {music: (Array.isArray(p.music) ? p.music : []).map(ok).filter(Boolean).slice(0,40), lobby: ok(p.lobby), join: ok(p.join), countdown: ok(p.countdown), reveal: ok(p.reveal), leaderboard: ok(p.leaderboard)};
+  return {music: (Array.isArray(p.music) ? p.music : []).map(ok).filter(Boolean).slice(0,40), lobby: ok(p.lobby), final: ok(p.final), join: ok(p.join), countdown: ok(p.countdown), reveal: ok(p.reveal), leaderboard: ok(p.leaderboard)};
 }
 const packReady = (async () => { try{ const p = await idb.get('soundpack'); if (p) pack = normPack(p); }catch(e){} })();
 async function savePack(){ try{ await idb.set('soundpack', pack); }catch(e){ toast("Couldn't keep the sounds in this browser. Check it isn't in private mode.", true); } }
 
 const SND = {
-  ctx: null, musicGain: null, sfxGain: null, buf: {music: [], lobby: null, join: null, countdown: null, reveal: null, leaderboard: null},
+  ctx: null, musicGain: null, sfxGain: null, buf: {music: [], lobby: null, final: null, join: null, countdown: null, reveal: null, leaderboard: null},
   live: [], order: [], next: 0, ready: null,
   init(){
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -380,8 +380,8 @@ const SND = {
   },
   async decodeAll(){
     await packReady;
-    const [lo, j, c, r, lb, ...m] = await Promise.all([this.decode(pack.lobby), this.decode(pack.join), this.decode(pack.countdown), this.decode(pack.reveal), this.decode(pack.leaderboard), ...pack.music.map(x => this.decode(x))]);
-    this.buf = {lobby: lo, join: j, countdown: c, reveal: r, leaderboard: lb, music: m.filter(Boolean)};
+    const [lo, fi, j, c, r, lb, ...m] = await Promise.all([this.decode(pack.lobby), this.decode(pack.final), this.decode(pack.join), this.decode(pack.countdown), this.decode(pack.reveal), this.decode(pack.leaderboard), ...pack.music.map(x => this.decode(x))]);
+    this.buf = {lobby: lo, final: fi, join: j, countdown: c, reveal: r, leaderboard: lb, music: m.filter(Boolean)};
     this.shuffle();
   },
   shuffle(){ this.order = this.buf.music.map((_, i) => i).sort(() => Math.random() - 0.5); this.next = 0; },
@@ -413,6 +413,7 @@ const SND = {
   join(){ if (this.live.filter(h => h.tag === 'join').length < 3) this.play(this.buf.join, this.sfxGain, 0, 0, 'join'); },
   reveal(){ this.play(this.buf.reveal, this.sfxGain, 0, 0, 'reveal'); },
   leaderboard(){ this.play(this.buf.leaderboard, this.sfxGain, 0, 0, 'leaderboard'); },
+  final(){ this.play(this.buf.final, this.musicGain, 0, 0, 'final'); },
   async lobby(){
     if (this.ready) await this.ready;
     if (!G || G.phase !== 'lobby' || !this.buf.lobby || this.live.some(h => h.tag === 'lobby')) return;
@@ -481,15 +482,14 @@ function soundPanel(){
     h('div',{class:'help', style:'margin-top:0'},'These play from this computer only and are kept in this browser, not online. Music plays during questions, timed so each track ends as the timer runs out (30-second tracks fit best). Tracks are shuffled.'),
     h('div',{class:'sndgrid'},
       h('div',{},
-        h('div',{class:'lbl'},'Lobby music (loops while players join)'),
-        (() => {
-          const fin = h('input',{type:'file', accept:'audio/*', style:'display:none', onchange: async e => { try{ pack.lobby = await readAudioFile(e.target.files[0]); changed(); }catch(err){} }});
-          return h('div',{class:'sndrow', style:'margin-bottom:14px'},
-            h('button',{class:'icon', title:'Play', disabled: !pack.lobby, onclick: () => preview(pack.lobby, audioSet.music)},'▶'),
-            h('span',{class:'nm'}, pack.lobby ? pack.lobby.name : h('span',{class:'muted'},'none')),
-            h('button',{class:'btn small', onclick: () => fin.click()}, pack.lobby ? 'Change' : 'Choose'),
-            pack.lobby && h('button',{class:'icon', title:'Remove', onclick: () => { pack.lobby = null; changed(); }},'✕'), fin);
-        })(),
+        [['lobby','Lobby music (loops while players join)'], ['final','Final results music']].map(([k, label]) => {
+          const fin = h('input',{type:'file', accept:'audio/*', style:'display:none', onchange: async e => { try{ pack[k] = await readAudioFile(e.target.files[0]); changed(); }catch(err){} }});
+          return [h('div',{class:'lbl'}, label), h('div',{class:'sndrow', style:'margin-bottom:14px'},
+            h('button',{class:'icon', title:'Play', disabled: !pack[k], onclick: () => preview(pack[k], audioSet.music)},'▶'),
+            h('span',{class:'nm'}, pack[k] ? pack[k].name : h('span',{class:'muted'},'none')),
+            h('button',{class:'btn small', onclick: () => fin.click()}, pack[k] ? 'Change' : 'Choose'),
+            pack[k] && h('button',{class:'icon', title:'Remove', onclick: () => { pack[k] = null; changed(); }},'✕'), fin)];
+        }),
         h('div',{class:'lbl'},'Question music (' + pack.music.length + ')'),
         pack.music.length ? pack.music.map((m, i) => h('div',{class:'sndrow'},
           h('button',{class:'icon', title:'Play', onclick: () => preview(m, audioSet.music)},'▶'),
@@ -871,7 +871,7 @@ function endQuestion(){
   G.phase = 'reveal'; broadcastState(); hostRender();
 }
 function showLeaderboard(){ G.phase = 'leaderboard'; SND.leaderboard(); hostRender(); }
-function finishGame(){ G.phase = 'final'; broadcastState(); hostRender(); }
+function finishGame(){ G.phase = 'final'; SND.stop(null, 0.3); SND.final(); broadcastState(); hostRender(); }
 function playAgain(){
   if (!confirm('Start again with the same players? Scores go back to zero.')) return;
   for (const p of G.players.values()){ p.score = 0; p.streak = 0; p.answers = []; }

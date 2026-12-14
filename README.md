@@ -17,4 +17,5 @@ Questions are saved in the browser you write them in. Use **Save quiz to file** 
 - A presentation clicker (or the right arrow / Page Down key) moves the host screens on.
 - Questions can have a picture (shown on the big screen only) and more than one correct answer.
 - Quiz files with pictures are kept on your computer, not in this repository, as the repository is public.
-- Sound and music: load a sound pack in the editor's Sounds & music panel. It is stored in that browser only. Music is timed to end with each question's timer; there is a 10-second get-ready countdown before the first question. Press M to mute.
+- Sound and music: load a sound pack in the editor's Sounds & music panel. It is stored in that browser only. It covers lobby music (looped), question music (timed to end with each question's timer), final results music and sound effects for joining, the countdown, the answer reveal and the leaderboard. There is a 10-second get-ready countdown before the first question. Press M to mute.
+- After an answer is shown, the quiz moves on by itself (20 seconds by default, set in the editor). Press Hold to stay on a screen.
