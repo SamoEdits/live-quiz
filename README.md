@@ -1,0 +1,17 @@
+# Live Quiz
+
+A live classroom quiz for USW Film & TV. Students join on their phones with a game PIN (no accounts) and answer against the clock. Scores, a leaderboard after each question and a final podium are shown on the projector, and results download as a CSV.
+
+## Using it
+
+- **Students:** go to the site link (or scan the QR code on screen), enter the PIN and a name.
+- **Lecturer:** add `?host` to the end of the site link to open the question editor, then click **Open game room**.
+
+Questions are saved in the browser you write them in. Use **Save quiz to file** to keep a copy or move it to another computer, and **Import quiz** to load it again. Questions can also be imported from a CSV laid out like the template (Download CSV template in the editor).
+
+## Good to know
+
+- Keep the host tab open for the whole game. Closing or refreshing it ends the game.
+- Phones connect straight to the host laptop. If a phone can't join on university Wi-Fi, switch it to mobile data.
+- A phone that locks or reloads rejoins on its own and keeps its score.
+- A presentation clicker (or the right arrow / Page Down key) moves the host screens on.

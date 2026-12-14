@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121218">
+<title>Quiz Live</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#121218;--panel:#1d1d27;--panel2:#272734;--line:#363646;
+  --text:#f4f4f7;--muted:#a6a6b8;--accent:#3dd6c0;--accent-ink:#06261f;
+  --ok:#23a55a;--bad:#d93f4c;
+  --c0:#d01e3c;--c1:#1663c7;--c2:#b8730c;--c3:#2a7f12;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent;line-height:1.35}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.spacer{flex:1}
+.muted{color:var(--muted)}
+.btn{border:0;border-radius:12px;padding:.7em 1.2em;background:var(--panel2);color:var(--text);font-weight:650;transition:transform .08s,filter .15s}
+.btn:hover{filter:brightness(1.12)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn.danger{background:transparent;border:1px solid var(--bad);color:#ff8a93}
+.btn.big{font-size:1.15rem;padding:.85em 1.6em}
+.btn.small{padding:.45em .8em;font-size:.9rem;border-radius:9px}
+.btn:disabled{opacity:.45;cursor:default}
+.brand{font-weight:800;letter-spacing:-.02em;font-size:1.25rem}
+.brand span{color:var(--accent)}
+.brand.big{font-size:2.4rem;text-align:center;margin-bottom:.4em}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2d2d3c;border:1px solid var(--line);padding:.8em 1.2em;border-radius:12px;max-width:min(560px,92vw);z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none}
+#toast.show{display:block}
+#toast.err{border-color:var(--bad)}
+.center{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:14px}
+.center h2{margin:0;font-size:1.6rem}
+.center .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.spinner{width:42px;height:42px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- editor ---------- */
+.editor{max-width:900px;margin:0 auto;padding:16px 16px 120px}
+.topbar{display:flex;align-items:center;gap:10px;padding:8px 0 16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.lbl{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px}
+.field{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:.65em .8em;outline:none}
+.field:focus{border-color:var(--accent)}
+textarea.field{resize:vertical;min-height:64px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.qhead{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.qnum{font-weight:750}
+.qhead select{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:.4em .5em}
+.icon{background:var(--panel2);border:0;border-radius:8px;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center}
+.icon:hover{filter:brightness(1.2)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+@media (max-width:640px){.opts{grid-template-columns:1fr}}
+.optrow{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.optrow.correct{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
+.sw{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:.9rem;flex:none}
+.optrow input[type=text]{flex:1;min-width:0;background:transparent;border:0;outline:none;padding:.4em .2em}
+.optrow label{display:flex;align-items:center;gap:4px;font-size:.8rem;color:var(--muted);white-space:nowrap;cursor:pointer}
+.optrow input[type=radio]{accent-color:var(--ok);width:18px;height:18px}
+.startbar{position:fixed;left:0;right:0;bottom:0;background:rgba(18,18,24,.94);backdrop-filter:blur(6px);border-top:1px solid var(--line);padding:12px 16px;display:flex;align-items:center;gap:12px;justify-content:center}
+.startbar .inner{max-width:900px;width:100%;display:flex;align-items:center;gap:12px}
+.help{font-size:.85rem;color:var(--muted);margin-top:10px}
+.help code{background:var(--bg);padding:.1em .35em;border-radius:5px}
+
+/* ---------- host ---------- */
+.host{min-height:100vh;display:flex;flex-direction:column;padding:2.2vh 2.6vw;gap:2vh}
+.hostbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lobby-top{display:flex;gap:3vw;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:2.4vh 3vw}
+.joinbox{text-align:center}
+.joinbox .url{font-size:clamp(1.2rem,2.6vw,2.4rem);font-weight:750;word-break:break-all}
+.pin{font-size:clamp(3rem,9vw,8rem);font-weight:850;letter-spacing:.08em;line-height:1;color:var(--accent);font-variant-numeric:tabular-nums}
+.qr{background:#fff;padding:10px;border-radius:12px;line-height:0}
+.qr img,.qr canvas{width:clamp(140px,18vw,240px)!important;height:auto!important}
+.warn{background:#3a2a12;border:1px solid #8a5a12;color:#ffd79a;border-radius:12px;padding:.7em 1em;font-size:.95rem}
+.lobby-mid{display:flex;align-items:baseline;gap:16px}
+.lobby-mid h2{margin:0;font-size:clamp(1.3rem,2.4vw,2.2rem)}
+.count{font-size:1.2rem;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start;flex:1}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:.45em 1em;font-size:clamp(1rem,1.6vw,1.4rem);font-weight:650;animation:pop .25s ease}
+.chip:hover{border-color:var(--bad)}
+.chip.off{opacity:.4}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.qmeta{display:flex;align-items:center;gap:12px;font-size:clamp(1rem,1.6vw,1.4rem);color:var(--muted)}
+.qtext{margin:0;text-align:center;font-size:clamp(1.6rem,3.6vw,3.4rem);line-height:1.15;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:2.4vh 2vw}
+.timerwrap{display:flex;align-items:center;justify-content:center;gap:3vw}
+.timer{width:clamp(80px,9vw,140px);height:clamp(80px,9vw,140px);border-radius:50%;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:clamp(2rem,4vw,3.6rem);font-weight:850;font-variant-numeric:tabular-nums}
+.timer.low{background:var(--bad)}
+.answered{text-align:center;font-size:clamp(1rem,1.8vw,1.6rem)}
+.answered b{display:block;font-size:clamp(2rem,4vw,3.6rem)}
+.timebar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden}
+.timebar div{height:100%;background:var(--accent);transition:width .25s linear}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:1.4vh 1.2vw;flex:1}
+.opt{border-radius:14px;padding:1.6vh 1.6vw;font-size:clamp(1.1rem,2.4vw,2.2rem);font-weight:750;display:flex;align-items:center;gap:.7em;color:#fff;min-height:13vh;position:relative}
+.opt .shape{font-size:1.2em;opacity:.9}
+.opt.dim{opacity:.28}
+.opt .tick{margin-left:auto;font-size:1.3em}
+.bars{display:flex;align-items:flex-end;justify-content:center;gap:3vw;height:26vh}
+.barcol{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;width:clamp(60px,10vw,150px)}
+.barcol .n{font-size:clamp(1.2rem,2.4vw,2.2rem);font-weight:800;margin-bottom:6px}
+.barcol .b{width:100%;border-radius:10px 10px 0 0;min-height:6px;transition:height .6s cubic-bezier(.2,.8,.2,1)}
+.barcol .s{font-size:1.4rem;margin-top:6px}
+.barcol.dim{opacity:.3}
+.stat{text-align:center;font-size:clamp(1.1rem,2vw,1.8rem);color:var(--muted)}
+.lb{display:flex;flex-direction:column;gap:1.2vh;max-width:1100px;width:100%;margin:0 auto}
+.lbrow{display:flex;align-items:center;gap:1.4vw;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:1.4vh 1.6vw;font-size:clamp(1.2rem,2.4vw,2.2rem);font-weight:700;animation:slide .35s ease both}
+.lbrow .r{width:2.2em;color:var(--muted)}
+.lbrow .sc{margin-left:auto;font-variant-numeric:tabular-nums}
+.lbrow .st{font-size:.6em;color:var(--accent);font-weight:650}
+@keyframes slide{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+h1.title{margin:0;text-align:center;font-size:clamp(1.8rem,3.6vw,3.2rem)}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:1.6vw;height:42vh}
+.pod{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:clamp(120px,20vw,300px);height:100%}
+.pod .nm{font-size:clamp(1.1rem,2.4vw,2.2rem);font-weight:800;text-align:center;word-break:break-word}
+.pod .ps{color:var(--muted);font-size:clamp(.9rem,1.6vw,1.4rem);margin-bottom:8px}
+.pod .blk{width:100%;border-radius:14px 14px 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:clamp(2rem,5vw,4.5rem);font-weight:900;padding-top:1vh;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{transform:scaleY(0);transform-origin:bottom}to{transform:scaleY(1);transform-origin:bottom}}
+.fulllist{columns:3 240px;column-gap:24px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px;font-size:1.05rem}
+.fulllist div{break-inside:avoid;padding:3px 0;display:flex;gap:8px}
+.fulllist .sc{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* ---------- player ---------- */
+.player{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.pbar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-weight:700}
+.pbar .sc{margin-left:auto;background:var(--panel2);border-radius:999px;padding:.25em .8em;font-variant-numeric:tabular-nums}
+.pbody{flex:1;display:flex;flex-direction:column;padding:16px;gap:14px}
+.joinwrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+.joinform{display:flex;flex-direction:column;gap:12px;width:100%;max-width:340px}
+.joinform input{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:.8em 1em;font-size:1.3rem;text-align:center;font-weight:700;outline:none}
+.joinform input:focus{border-color:var(--accent)}
+.err{background:#3a1519;border:1px solid var(--bad);color:#ffc2c7;border-radius:12px;padding:.7em 1em;text-align:center}
+.hostlink{margin-top:28px;font-size:.9rem;color:var(--muted);background:none;border:0;text-decoration:underline}
+.pq{font-size:1.15rem;font-weight:700;text-align:center}
+.pmeta{display:flex;justify-content:space-between;color:var(--muted);font-weight:650}
+.pgrid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pgrid.one{grid-template-columns:1fr}
+.pbtn{border:0;border-radius:16px;color:#fff;font-weight:750;font-size:1.1rem;padding:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:90px;word-break:break-word}
+.pbtn .shape{font-size:2.2rem;line-height:1}
+.pbtn:active{transform:scale(.97)}
+.pfull{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:24px}
+.pfull .big{font-size:2.4rem;font-weight:850}
+.pfull .huge{font-size:4.5rem;line-height:1}
+.pfull .pts{font-size:1.6rem;font-weight:800;background:rgba(0,0,0,.25);border-radius:999px;padding:.2em .9em}
+.res-ok{background:var(--ok)}
+.res-bad{background:var(--bad)}
+.res-none{background:var(--panel2)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ============================================================
+   Quiz Live: one page that works as the host (projector) and as
+   the player (phone). Phones talk to the host laptop directly
+   using PeerJS (WebRTC). No accounts, no server of your own.
+   ============================================================ */
+
+const PREFIX = 'quizlive-usw-film-';           // keeps our room codes apart from other PeerJS users
+const KEY_QUIZ = 'quizlive.quiz.v1';
+const KEY_PID = 'quizlive.pid.v1';
+const KEY_NAME = 'quizlive.name.v1';
+const COLORS = ['var(--c0)','var(--c1)','var(--c2)','var(--c3)'];
+const SHAPES = ['▲','◆','●','■'];
+const LETTERS = ['A','B','C','D'];
+const TIMES = [5,10,15,20,30,45,60,90,120];
+
+const SAMPLE = {
+  title: 'Film Basics Warm-up',
+  questions: [
+    {text:'Which shot size usually frames a character from the waist up?', options:['Medium shot','Close-up','Long shot','Extreme close-up'], correct:0, time:20},
+    {text:'What does the 180-degree rule help keep consistent?', options:['Exposure','Screen direction','Audio levels','Colour temperature'], correct:1, time:20},
+    {text:'What is the standard frame rate for UK broadcast TV?', options:['24 fps','30 fps','25 fps','60 fps'], correct:2, time:15},
+    {text:'In a J-cut, what happens?', options:['The picture cuts before the sound','The shot jumps forward in time','The scene fades to black','The sound from the next shot starts before the picture cuts'], correct:3, time:20},
+    {text:'Which lighting setup uses a key light, a fill light and a back light?', options:['Three-point lighting','Rembrandt lighting','Practical lighting','Chiaroscuro'], correct:0, time:15},
+    {text:'Who usually operates the clapperboard on a film set?', options:['The gaffer','The 2nd AC (clapper loader)','The script supervisor','The 1st AD'], correct:1, time:20}
+  ]
+};
+
+/* ---------- small helpers ---------- */
+const $app = document.getElementById('app');
+function h(tag, props, ...kids){
+  const el = document.createElement(tag);
+  if (props) for (const [k,v] of Object.entries(props)){
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)){
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+function render(...nodes){ stopTicks(); $app.replaceChildren(...nodes); window.scrollTo(0,0); }
+const store = {
+  get(k,d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+let toastTimer = null;
+function toast(msg, isErr){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>{ t.className=''; }, 4500);
+}
+function ordinal(n){ const s=['th','st','nd','rd'], v=n%100; return n + (s[(v-20)%10] || s[v] || s[0]); }
+function fmt(n){ return Number(n||0).toLocaleString('en-GB'); }
+function cleanName(s){ return String(s||'').replace(/[\u0000-\u001f\u007f]/g,'').replace(/\s+/g,' ').trim().slice(0,20); }
+function randId(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
+function centerMsg(title, sub, ...extra){
+  return h('div',{class:'center'}, h('div',{class:'spinner', style: extra.length ? 'display:none' : ''}), h('h2',{},title), sub && h('div',{class:'muted'},sub), extra.length && h('div',{class:'row'}, extra));
+}
+function send(conn, msg){ try{ if (conn && conn.open) conn.send(msg); }catch(e){} }
+function friendlyErr(err){
+  const t = err && err.type;
+  if (t === 'browser-incompatible') return "This browser can't make live connections. Try Chrome, Edge, Safari or Firefox.";
+  if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed')
+    return "Couldn't reach the matchmaking server. Check the internet connection or try another network.";
+  return (err && err.message) || 'Something went wrong.';
+}
+let ticks = [];
+function addTick(fn, ms){ const id = setInterval(fn, ms); ticks.push(id); return id; }
+function stopTicks(){ ticks.forEach(clearInterval); ticks = []; }
+let wakeLock = null;
+async function requestWakeLock(){ try{ if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
+function download(filename, text, type){
+  const blob = new Blob([text], {type: type || 'text/plain'});
+  const a = h('a',{href:URL.createObjectURL(blob), download:filename});
+  document.body.append(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function csvCell(v){
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;           // stop spreadsheet formula injection from names
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function parseCsv(text){
+  text = text.replace(/^\ufeff/,'');
+  const rows=[]; let row=[], cell='', q=false;
+  for (let i=0;i<text.length;i++){
+    const c = text[i];
+    if (q){
+      if (c === '"'){ if (text[i+1] === '"'){ cell+='"'; i++; } else q=false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ','){ row.push(cell); cell=''; }
+    else if (c === '\n'){ row.push(cell); rows.push(row); row=[]; cell=''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell !== '' || row.length){ row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+
+/* ============================================================
+   EDITOR (host only)
+   ============================================================ */
+let quiz = normaliseQuiz(store.get(KEY_QUIZ, null) || SAMPLE);
+function blankQ(){ return {text:'', options:['','','',''], correct:0, time:20}; }
+function normaliseQuiz(q){
+  const out = {title: String((q && q.title) || 'Untitled quiz'), questions: []};
+  for (const x of ((q && q.questions) || [])){
+    const opts = (Array.isArray(x.options) ? x.options : []).slice(0,4).map(o => String(o == null ? '' : o));
+    while (opts.length < 4) opts.push('');
+    out.questions.push({text:String(x.text||''), options:opts, correct: Math.min(3, Math.max(0, x.correct|0)), time: TIMES.includes(+x.time) ? +x.time : 20});
+  }
+  return out;
+}
+function saveQuiz(){ store.set(KEY_QUIZ, quiz); }
+
+function editor(){
+  const qs = quiz.questions;
+  const fileIn = h('input',{type:'file', accept:'.json,.csv,text/csv,application/json', style:'display:none', onchange: e => importFile(e.target.files[0])});
+  render(h('div',{class:'editor'},
+    h('div',{class:'topbar'},
+      h('div',{class:'brand'},'Quiz ', h('span',{},'Live')),
+      h('div',{class:'spacer'}),
+      h('button',{class:'btn ghost small', onclick: ()=>playerJoinForm('')},'Join as a player')
+    ),
+    h('section',{class:'panel'},
+      h('label',{class:'lbl', for:'qtitle'},'Quiz title'),
+      h('input',{id:'qtitle', class:'field', type:'text', maxlength:80, value: quiz.title, oninput: e => { quiz.title = e.target.value; saveQuiz(); }}),
+      h('div',{class:'toolbar'},
+        h('button',{class:'btn small', onclick: ()=>fileIn.click()},'Import quiz (.json or .csv)'),
+        h('button',{class:'btn small', onclick: exportQuiz},'Save quiz to file'),
+        h('button',{class:'btn small', onclick: csvTemplate},'Download CSV template'),
+        h('button',{class:'btn small ghost', onclick: ()=>{ if (confirm('Replace your questions with the sample quiz?')){ quiz = normaliseQuiz(SAMPLE); saveQuiz(); editor(); } }},'Load sample'),
+        h('button',{class:'btn small danger', onclick: ()=>{ if (confirm('Delete all questions?')){ quiz.questions = []; saveQuiz(); editor(); } }},'Clear all'),
+        fileIn
+      ),
+      h('div',{class:'help'},'Questions save automatically in this browser. CSV columns: ',
+        h('code',{},'Question, Option A, Option B, Option C, Option D, Correct (A-D), Time (seconds)'),
+        '. Leave C and D blank for two-option questions. Imported CSV questions are added to the end.')
+    ),
+    qs.map((q,i) => questionCard(q,i)),
+    h('button',{class:'btn big', style:'width:100%', onclick: ()=>{ qs.push(blankQ()); saveQuiz(); editor(); setTimeout(()=>{ window.scrollTo(0, document.body.scrollHeight); const t=document.querySelectorAll('textarea'); if (t.length) t[t.length-1].focus(); }, 30); }},'+ Add question'),
+    h('div',{class:'startbar'}, h('div',{class:'inner'},
+      h('span',{class:'muted'}, qs.length + (qs.length === 1 ? ' question' : ' questions')),
+      h('div',{class:'spacer'}),
+      h('button',{class:'btn primary big', onclick: startGame},'Open game room ▶')
+    ))
+  ));
+}
+
+function questionCard(q, i){
+  const qs = quiz.questions;
+  const move = (d) => { const j = i + d; if (j < 0 || j >= qs.length) return; [qs[i], qs[j]] = [qs[j], qs[i]]; saveQuiz(); editor(); };
+  return h('section',{class:'panel'},
+    h('div',{class:'qhead'},
+      h('span',{class:'qnum'},'Question ' + (i+1)),
+      h('div',{class:'spacer'}),
+      h('select',{title:'Time limit', 'aria-label':'Time limit', onchange: e => { q.time = +e.target.value; saveQuiz(); }},
+        TIMES.map(t => h('option',{value:t, selected: q.time === t}, t + ' sec'))),
+      h('button',{class:'icon', title:'Move up', onclick: ()=>move(-1)},'↑'),
+      h('button',{class:'icon', title:'Move down', onclick: ()=>move(1)},'↓'),
+      h('button',{class:'icon', title:'Duplicate', onclick: ()=>{ qs.splice(i+1, 0, JSON.parse(JSON.stringify(q))); saveQuiz(); editor(); }},'⧉'),
+      h('button',{class:'icon', title:'Delete', onclick: ()=>{ if (!q.text.trim() || confirm('Delete question ' + (i+1) + '?')){ qs.splice(i,1); saveQuiz(); editor(); } }},'✕')
+    ),
+    h('textarea',{class:'field', placeholder:'Type the question', maxlength:300, oninput: e => { q.text = e.target.value; saveQuiz(); }}, q.text),
+    h('div',{class:'opts'}, [0,1,2,3].map(j => {
+      const row = h('div',{class:'optrow' + (q.correct === j ? ' correct' : '')},
+        h('div',{class:'sw', style:'background:' + COLORS[j]}, SHAPES[j]),
+        h('input',{type:'text', maxlength:120, placeholder: 'Option ' + LETTERS[j] + (j >= 2 ? ' (optional)' : ''), value: q.options[j], oninput: e => { q.options[j] = e.target.value; saveQuiz(); }}),
+        h('label',{}, h('input',{type:'radio', name:'c' + i, checked: q.correct === j, onchange: () => {
+          q.correct = j; saveQuiz();
+          row.parentNode.querySelectorAll('.optrow').forEach((r,k) => r.classList.toggle('correct', k === j));
+        }}), 'Correct')
+      );
+      return row;
+    }))
+  );
+}
+
+function validate(qz){
+  if (!qz.questions.length) return ['Add at least one question first.'];
+  const errs = [];
+  qz.questions.forEach((q,i) => {
+    const filled = q.options.filter(o => o.trim()).length;
+    if (!q.text.trim()) errs.push('Question ' + (i+1) + ' has no question text.');
+    else if (filled < 2) errs.push('Question ' + (i+1) + ' needs at least two options.');
+    else if (!q.options[q.correct].trim()) errs.push('Question ' + (i+1) + ': the option marked correct is empty.');
+  });
+  return errs;
+}
+function compile(qz){
+  return qz.questions.map(q => {
+    const options = []; let correct = 0;
+    q.options.forEach((o,i) => { if (o.trim()){ if (i === q.correct) correct = options.length; options.push(o.trim()); } });
+    return {text: q.text.trim(), options, correct, time: q.time};
+  });
+}
+function exportQuiz(){
+  const name = (quiz.title || 'quiz').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') || 'quiz';
+  download(name + '.json', JSON.stringify(quiz, null, 2), 'application/json');
+}
+function csvTemplate(){
+  const rows = [['Question','Option A','Option B','Option C','Option D','Correct','Time'],
+    ['Which shot size usually frames a character from the waist up?','Medium shot','Close-up','Long shot','Extreme close-up','A','20'],
+    ['True or false: 25 fps is the UK broadcast standard','True','False','','','A','10']];
+  download('quiz-template.csv', '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
+}
+function importFile(file){
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = String(reader.result || '');
+    try {
+      if (/\.json$/i.test(file.name) || text.trim().startsWith('{')){
+        const q = normaliseQuiz(JSON.parse(text));
+        if (!q.questions.length) throw new Error('empty');
+        if (!quiz.questions.length || confirm('Replace your current questions with "' + q.title + '" (' + q.questions.length + ' questions)?')){
+          quiz = q; saveQuiz(); editor(); toast('Loaded ' + q.questions.length + ' questions.');
+        }
+      } else {
+        const rows = parseCsv(text);
+        if (rows.length && /^question/i.test((rows[0][0]||'').trim())) rows.shift();
+        let added = 0, skipped = 0;
+        for (const r of rows){
+          const text = (r[0]||'').trim();
+          const opts = [1,2,3,4].map(k => (r[k]||'').trim());
+          if (!text || opts.filter(Boolean).length < 2){ skipped++; continue; }
+          let c = (r[5]||'').trim(), correct = 0;
+          if (/^[A-Da-d]$/.test(c)) correct = c.toUpperCase().charCodeAt(0) - 65;
+          else if (/^[1-4]$/.test(c)) correct = +c - 1;
+          else { const m = opts.findIndex(o => o && o.toLowerCase() === c.toLowerCase()); correct = m >= 0 ? m : 0; }
+          if (!opts[correct]){ skipped++; continue; }
+          let t = parseInt(r[6], 10); if (!t) t = 20;
+          t = TIMES.reduce((a,b) => Math.abs(b - t) < Math.abs(a - t) ? b : a);
+          quiz.questions.push({text, options: opts, correct, time: t}); added++;
+        }
+        saveQuiz(); editor();
+        toast('Added ' + added + ' question' + (added === 1 ? '' : 's') + (skipped ? ', skipped ' + skipped + ' incomplete row' + (skipped === 1 ? '' : 's') : '') + '.', !added);
+      }
+    } catch(e){ toast("Couldn't read that file. Use a quiz file saved from here, or a CSV in the template layout.", true); }
+  };
+  reader.readAsText(file);
+}
+
+/* ============================================================
+   HOST (the projector screen)
+   ============================================================ */
+let G = null;
+
+function startGame(){
+  const errs = validate(quiz);
+  if (errs.length){ toast(errs[0], true); return; }
+  if (typeof Peer === 'undefined'){ toast("The connection library didn't load. Check the internet connection and reload the page.", true); return; }
+  G = {title: quiz.title.trim() || 'Quiz', questions: compile(quiz), players: new Map(), kicked: new Set(),
+       phase: 'connecting', qi: -1, answers: new Map(), timer: null, qStart: 0, qEnd: 0,
+       peer: null, code: null, qrEl: null, opened: false};
+  hostOpenPeer();
+}
+
+function hostOpenPeer(){
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  render(centerMsg('Opening a game room…', 'Connecting to the matchmaking server.'));
+  const peer = new Peer(PREFIX + code, {debug: 1});
+  G.peer = peer;
+  peer.on('open', () => {
+    if (!G || G.peer !== peer) return;
+    if (G.opened) return;                      // reconnect after a blip
+    G.code = code; G.opened = true; G.phase = 'lobby';
+    requestWakeLock(); hostRender();
+  });
+  peer.on('connection', conn => { if (G && G.peer === peer) hostHandleConn(conn); });
+  peer.on('disconnected', () => {
+    if (G && G.peer === peer && !peer.destroyed) setTimeout(() => { try{ if (!peer.destroyed) peer.reconnect(); }catch(e){} }, 1500);
+  });
+  peer.on('error', err => {
+    if (!G || G.peer !== peer) return;
+    if (err.type === 'unavailable-id' && !G.opened){ peer.destroy(); hostOpenPeer(); return; }
+    if (!G.opened){
+      render(centerMsg("Couldn't open a room", friendlyErr(err),
+        h('button',{class:'btn primary', onclick: () => { try{ peer.destroy(); }catch(e){} hostOpenPeer(); }},'Try again'),
+        h('button',{class:'btn ghost', onclick: () => { closeRoom(true); }},'Back to editor')));
+      return;
+    }
+    if (['network','server-error','socket-error','socket-closed'].includes(err.type))
+      toast('Lost touch with the matchmaking server. Players already in are fine; new players may need to wait a moment.', true);
+  });
+}
+
+function hostHandleConn(conn){
+  conn.on('data', msg => { try{ hostOnMsg(conn, msg); }catch(e){ console.error(e); } });
+  const drop = () => {
+    if (!G) return;
+    for (const p of G.players.values()) if (p.conn === conn){ p.conn = null; p.connected = false; hostUpdate(); }
+  };
+  conn.on('close', drop);
+  conn.on('error', drop);
+}
+function playerByConn(conn){ if (!G) return null; for (const p of G.players.values()) if (p.conn === conn) return p; return null; }
+function uniqueName(name, pid){
+  const taken = new Set([...G.players.values()].filter(p => p.pid !== pid).map(p => p.name.toLowerCase()));
+  let n = name, k = 2;
+  while (taken.has(n.toLowerCase())) n = name.slice(0,17) + ' ' + (k++);
+  return n;
+}
+function sortedPlayers(){ return [...G.players.values()].sort((a,b) => b.score - a.score || a.name.localeCompare(b.name)); }
+function rankOf(p){ let r = 1; for (const x of G.players.values()) if (x.score > p.score) r++; return r; }
+function livePlayers(){ return [...G.players.values()].filter(p => p.connected); }
+
+function hostOnMsg(conn, msg){
+  if (!G || !msg || typeof msg !== 'object') return;
+  if (msg.t === 'join'){
+    const pid = String(msg.pid || '').slice(0,40);
+    if (!pid) return;
+    if (G.kicked.has(pid)){ send(conn, {t:'kicked'}); setTimeout(() => { try{ conn.close(); }catch(e){} }, 400); return; }
+    let p = G.players.get(pid);
+    if (p){
+      if (p.conn && p.conn !== conn){ try{ p.conn.close(); }catch(e){} }
+      p.conn = conn; p.connected = true;
+    } else {
+      if (G.phase === 'final'){ send(conn, {t:'ended', reason:'This quiz has already finished.'}); return; }
+      const name = uniqueName(cleanName(msg.name) || 'Player', pid);
+      p = {pid, name, score:0, streak:0, answers:[], conn, connected:true};
+      G.players.set(pid, p);
+    }
+    send(conn, {t:'welcome', name:p.name, score:p.score, title:G.title});
+    sendStateTo(p);
+    hostUpdate();
+  }
+  else if (msg.t === 'answer'){
+    const p = playerByConn(conn);
+    if (!p || G.phase !== 'question' || msg.qi !== G.qi || G.answers.has(p.pid)) return;
+    const q = G.questions[G.qi], c = msg.choice | 0;
+    if (c < 0 || c >= q.options.length) return;
+    G.answers.set(p.pid, {choice:c, ms: Date.now() - G.qStart});
+    send(conn, {t:'locked', qi:G.qi, choice:c});
+    hostUpdate();
+    const live = livePlayers();
+    if (live.length && live.every(x => G.answers.has(x.pid))){ clearTimeout(G.timer); G.timer = setTimeout(endQuestion, 700); }
+  }
+}
+
+function resultMsg(p){
+  const q = G.questions[G.qi], r = p.answers[G.qi];
+  return {t:'result', qi:G.qi, total:G.questions.length, answered: !!(r && r.choice != null), correct: !!(r && r.correct),
+          points: r ? r.points : 0, score: p.score, rank: rankOf(p), of: G.players.size, streak: p.streak,
+          correctText: q.options[q.correct], correctIdx: q.correct, last: G.qi === G.questions.length - 1};
+}
+function sendStateTo(p){
+  if (!p.conn) return;
+  if (G.phase === 'lobby') send(p.conn, {t:'lobby', title:G.title});
+  else if (G.phase === 'question'){
+    const q = G.questions[G.qi], a = G.answers.get(p.pid);
+    send(p.conn, {t:'question', qi:G.qi, total:G.questions.length, text:q.text, options:q.options,
+                  timeLeft: Math.max(0, G.qEnd - Date.now()), locked: a ? a.choice : null});
+  }
+  else if (G.phase === 'reveal' || G.phase === 'leaderboard'){
+    if (p.answers[G.qi] !== undefined) send(p.conn, resultMsg(p)); else send(p.conn, {t:'wait'});
+  }
+  else if (G.phase === 'final'){
+    const correct = p.answers.filter(a => a && a.correct).length;
+    send(p.conn, {t:'final', rank: rankOf(p), of: G.players.size, score: p.score, correct, total: G.questions.length});
+  }
+}
+function broadcastState(){ for (const p of G.players.values()) sendStateTo(p); }
+
+function startQuestion(i){
+  G.qi = i; G.phase = 'question'; G.answers = new Map();
+  const q = G.questions[i];
+  G.qStart = Date.now(); G.qEnd = G.qStart + q.time * 1000;
+  clearTimeout(G.timer); G.timer = setTimeout(endQuestion, q.time * 1000 + 300);
+  broadcastState(); hostRender();
+}
+function endQuestion(){
+  if (!G || G.phase !== 'question') return;
+  clearTimeout(G.timer);
+  const q = G.questions[G.qi];
+  for (const p of G.players.values()){
+    const a = G.answers.get(p.pid);
+    const correct = !!a && a.choice === q.correct;
+    let pts = 0;
+    if (correct) pts = Math.round(1000 * (1 - Math.min(1, a.ms / (q.time * 1000)) / 2));   // 500 to 1000, faster = more
+    p.score += pts; p.streak = correct ? p.streak + 1 : 0;
+    p.answers[G.qi] = {choice: a ? a.choice : null, correct, points: pts, ms: a ? a.ms : null};
+  }
+  G.phase = 'reveal'; broadcastState(); hostRender();
+}
+function showLeaderboard(){ G.phase = 'leaderboard'; hostRender(); }
+function finishGame(){ G.phase = 'final'; broadcastState(); hostRender(); }
+function playAgain(){
+  if (!confirm('Start again with the same players? Scores go back to zero.')) return;
+  for (const p of G.players.values()){ p.score = 0; p.streak = 0; p.answers = []; }
+  G.questions = compile(quiz); G.qi = -1; G.phase = 'lobby'; broadcastState(); hostRender();
+}
+function closeRoom(skipConfirm){
+  if (G && G.opened && !skipConfirm && !confirm('Close the room? Everyone will be disconnected.')) return;
+  if (G){
+    clearTimeout(G.timer);
+    for (const p of G.players.values()) send(p.conn, {t:'ended', reason:'The host closed the game.'});
+    const peer = G.peer; setTimeout(() => { try{ peer && peer.destroy(); }catch(e){} }, 400);
+  }
+  G = null; editor();
+}
+function kick(p){
+  if (!confirm('Remove ' + p.name + ' from the game?')) return;
+  G.kicked.add(p.pid); send(p.conn, {t:'kicked'});
+  const c = p.conn; setTimeout(() => { try{ c && c.close(); }catch(e){} }, 400);
+  G.players.delete(p.pid); hostUpdate();
+}
+
+function joinUrl(){ return location.origin + location.pathname + '?join=' + G.code; }
+function shortUrl(){ return (location.host + location.pathname).replace(/index\.html$/,'').replace(/\/$/,''); }
+function fullscreenBtn(){
+  return h('button',{class:'btn ghost small', onclick: () => {
+    try{ if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }catch(e){}
+  }},'Full screen');
+}
+function nextBtn(label, fn){ return h('button',{class:'btn primary big', 'data-next':'1', onclick: fn}, label); }
+
+function hostRender(){
+  if (!G) return;
+  ({lobby: viewLobby, question: viewQuestion, reveal: viewReveal, leaderboard: viewLeaderboard, final: viewFinal})[G.phase]();
+}
+function hostUpdate(){
+  if (!G) return;
+  if (G.phase === 'lobby') fillPlayers();
+  if (G.phase === 'question'){
+    const el = document.getElementById('answered');
+    if (el) el.replaceChildren(h('b',{}, G.answers.size), 'of ' + livePlayers().length + ' answered');
+  }
+}
+
+function viewLobby(){
+  const isFile = location.protocol === 'file:';
+  if (!G.qrEl){
+    G.qrEl = h('div',{class:'qr'});
+    try{ new QRCode(G.qrEl, {text: joinUrl(), width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M}); }
+    catch(e){ G.qrEl = h('div'); }
+  }
+  render(h('div',{class:'host'},
+    h('div',{class:'lobby-top'},
+      h('div',{class:'joinbox'},
+        h('div',{class:'muted'}, isFile ? 'Join on your phone at' : 'Go to'),
+        h('div',{class:'url'}, isFile ? '(your hosted link)' : shortUrl()),
+        h('div',{class:'muted', style:'margin-top:1vh'},'and enter the game PIN'),
+        h('div',{class:'pin'}, G.code.slice(0,3) + ' ' + G.code.slice(3))
+      ),
+      isFile ? null : G.qrEl
+    ),
+    isFile && h('div',{class:'warn'},'This page is open as a file on your computer, so phones can\'t use a link or QR code to it. Put the file online (for example GitHub Pages) and open it from there. Students on the hosted page can still join this room by typing the PIN.'),
+    h('div',{class:'lobby-mid'}, h('h2',{}, G.title), h('span',{class:'count', id:'pcount'})),
+    h('div',{class:'chips', id:'players'}),
+    h('div',{class:'hostbar'},
+      h('button',{class:'btn ghost small', onclick: () => closeRoom()},'Close room'),
+      fullscreenBtn(),
+      h('span',{class:'muted'},'Click a name to remove it. Phones not connecting? Try mobile data.'),
+      h('div',{class:'spacer'}),
+      nextBtn('Start quiz ▶', () => { if (!G.players.size && !confirm('No one has joined yet. Start anyway?')) return; startQuestion(0); })
+    )
+  ));
+  fillPlayers();
+}
+function fillPlayers(){
+  const box = document.getElementById('players'), cnt = document.getElementById('pcount');
+  if (!box) return;
+  const ps = [...G.players.values()];
+  cnt.textContent = ps.length + (ps.length === 1 ? ' player' : ' players');
+  box.replaceChildren(...(ps.length ? ps.map(p => h('button',{class:'chip' + (p.connected ? '' : ' off'), title: p.connected ? 'Remove' : 'Disconnected', onclick: () => kick(p)}, p.name))
+                                    : [h('div',{class:'muted', style:'font-size:1.3rem'},'Waiting for players…')]));
+}
+
+function viewQuestion(){
+  const q = G.questions[G.qi];
+  render(h('div',{class:'host'},
+    h('div',{class:'qmeta'}, h('span',{}, 'Question ' + (G.qi+1) + ' of ' + G.questions.length), h('div',{class:'spacer'}), h('span',{}, G.title)),
+    h('h1',{class:'qtext'}, q.text),
+    h('div',{class:'timerwrap'},
+      h('div',{class:'timer', id:'timer'}, q.time),
+      h('div',{class:'answered', id:'answered'})
+    ),
+    h('div',{class:'timebar'}, h('div',{id:'timebar', style:'width:100%'})),
+    h('div',{class:'grid'}, q.options.map((o,i) => h('div',{class:'opt', style:'background:' + COLORS[i]}, h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o)))),
+    h('div',{class:'hostbar'}, fullscreenBtn(), h('div',{class:'spacer'}), h('button',{class:'btn ghost', onclick: endQuestion},'End question now'))
+  ));
+  hostUpdate();
+  const tEl = document.getElementById('timer'), bar = document.getElementById('timebar');
+  const tick = () => {
+    const left = Math.max(0, G.qEnd - Date.now());
+    tEl.textContent = Math.ceil(left / 1000);
+    tEl.classList.toggle('low', left < 5000);
+    bar.style.width = (100 * left / (q.time * 1000)) + '%';
+  };
+  tick(); addTick(tick, 200);
+}
+
+function viewReveal(){
+  const q = G.questions[G.qi];
+  const counts = q.options.map(() => 0);
+  for (const p of G.players.values()){ const a = p.answers[G.qi]; if (a && a.choice != null) counts[a.choice]++; }
+  const answered = counts.reduce((s,n) => s + n, 0);
+  const max = Math.max(1, ...counts);
+  const pct = answered ? Math.round(100 * counts[q.correct] / answered) : 0;
+  const last = G.qi === G.questions.length - 1;
+  const cols = q.options.map((o,i) => {
+    const b = h('div',{class:'b', style:'height:0;background:' + COLORS[i]});
+    setTimeout(() => { b.style.height = (100 * counts[i] / max * 0.78) + '%'; }, 60);
+    return h('div',{class:'barcol' + (i === q.correct ? '' : ' dim')}, h('div',{class:'n'}, counts[i]), b, h('div',{class:'s'}, SHAPES[i] + (i === q.correct ? ' ✓' : '')));
+  });
+  render(h('div',{class:'host'},
+    h('div',{class:'qmeta'}, h('span',{}, 'Question ' + (G.qi+1) + ' of ' + G.questions.length)),
+    h('h1',{class:'qtext'}, q.text),
+    h('div',{class:'bars'}, cols),
+    h('div',{class:'stat'}, answered ? pct + '% got it right (' + counts[q.correct] + ' of ' + answered + ' who answered)' : 'No one answered this one.'),
+    h('div',{class:'grid'}, q.options.map((o,i) => h('div',{class:'opt' + (i === q.correct ? '' : ' dim'), style:'background:' + COLORS[i]},
+      h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o), i === q.correct && h('span',{class:'tick'},'✓')))),
+    h('div',{class:'hostbar'}, fullscreenBtn(), h('div',{class:'spacer'}),
+      last ? nextBtn('Final results ▶', finishGame) : nextBtn('Leaderboard ▶', showLeaderboard))
+  ));
+}
+
+function viewLeaderboard(){
+  const top = sortedPlayers().slice(0,5);
+  render(h('div',{class:'host'},
+    h('h1',{class:'title'},'Leaderboard'),
+    h('div',{class:'muted', style:'text-align:center'}, 'After question ' + (G.qi+1) + ' of ' + G.questions.length),
+    h('div',{class:'lb'}, top.length ? top.map((p,i) => h('div',{class:'lbrow', style:'animation-delay:' + (i*0.08) + 's'},
+      h('span',{class:'r'}, ordinal(rankOf(p))), h('span',{}, p.name),
+      p.streak >= 3 && h('span',{class:'st'}, p.streak + ' in a row'),
+      h('span',{class:'sc'}, fmt(p.score)))) : h('div',{class:'muted', style:'text-align:center'},'No players yet.')),
+    h('div',{class:'spacer'}),
+    h('div',{class:'hostbar'}, fullscreenBtn(), h('div',{class:'spacer'}), nextBtn('Next question ▶', () => startQuestion(G.qi + 1)))
+  ));
+}
+
+function viewFinal(){
+  const ps = sortedPlayers();
+  const podCfg = [{i:1, h:'62%', c:'#9aa3ad'}, {i:0, h:'85%', c:'#d4a52a'}, {i:2, h:'45%', c:'#b0703a'}];
+  render(h('div',{class:'host'},
+    h('h1',{class:'title'}, G.title + ': final results'),
+    h('div',{class:'podium'}, podCfg.map((c,k) => {
+      const p = ps[c.i];
+      return h('div',{class:'pod', style: p ? '' : 'visibility:hidden'},
+        h('div',{class:'nm'}, p ? p.name : '-'),
+        h('div',{class:'ps'}, p ? fmt(p.score) + ' pts' : ''),
+        h('div',{class:'blk', style:'height:' + c.h + ';background:' + c.c + ';animation-delay:' + (k === 1 ? 0.9 : k === 0 ? 0.5 : 0.1) + 's'}, p ? String(rankOf(p)) : ''));
+    })),
+    ps.length > 3 && h('div',{class:'fulllist'}, ps.slice(3).map(p => h('div',{}, h('span',{class:'muted'}, ordinal(rankOf(p))), h('span',{}, p.name), h('span',{class:'sc'}, fmt(p.score))))),
+    h('div',{class:'spacer'}),
+    h('div',{class:'hostbar'},
+      h('button',{class:'btn ghost', onclick: () => closeRoom()},'Close room'),
+      fullscreenBtn(),
+      h('div',{class:'spacer'}),
+      h('button',{class:'btn', onclick: playAgain},'Play again'),
+      h('button',{class:'btn primary big', onclick: downloadResults},'Download results (CSV)')
+    )
+  ));
+}
+
+function resultsCsv(){
+  const qs = G.questions, ps = sortedPlayers();
+  const rows = [['Rank','Name','Score','Correct','Answered', ...qs.flatMap((q,i) => ['Q' + (i+1) + ' answer', 'Q' + (i+1) + ' points'])]];
+  for (const p of ps){
+    const ans = qs.map((q,i) => p.answers[i]);
+    rows.push([rankOf(p), p.name, p.score, ans.filter(a => a && a.correct).length, ans.filter(a => a && a.choice != null).length,
+      ...ans.flatMap(a => [a && a.choice != null ? LETTERS[a.choice] + (a.correct ? ' (correct)' : ' (wrong)') : 'No answer', a ? a.points : 0])]);
+  }
+  rows.push([]);
+  rows.push(['Question','Text','Correct answer','Answered','Got it right','% right','Average time (s)']);
+  qs.forEach((q,i) => {
+    const as = ps.map(p => p.answers[i]).filter(a => a && a.choice != null);
+    const right = as.filter(a => a.correct).length;
+    rows.push(['Q' + (i+1), q.text, LETTERS[q.correct] + ': ' + q.options[q.correct], as.length, right,
+      as.length ? Math.round(100 * right / as.length) + '%' : '', as.length ? (as.reduce((s,a) => s + a.ms, 0) / as.length / 1000).toFixed(1) : '']);
+  });
+  return '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+function downloadResults(){
+  const d = new Date(), stamp = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  const name = (G.title || 'quiz').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') || 'quiz';
+  download(name + '-results-' + stamp + '.csv', resultsCsv(), 'text/csv');
+}
+
+/* ============================================================
+   PLAYER (the phone)
+   ============================================================ */
+let P = null;
+
+function playerJoinForm(prefill, errMsg){
+  if (P){ P.closedByUs = true; try{ P.peer && P.peer.destroy(); }catch(e){} P = null; }
+  const pin = h('input',{inputmode:'numeric', pattern:'[0-9 ]*', placeholder:'Game PIN', maxlength:7, autocomplete:'off', value: prefill || '', 'aria-label':'Game PIN'});
+  const nick = h('input',{placeholder:'Your name', maxlength:20, autocomplete:'off', value: store.get(KEY_NAME,'') || '', 'aria-label':'Your name'});
+  render(h('div',{class:'player'}, h('div',{class:'joinwrap'},
+    h('div',{class:'brand big'},'Quiz ', h('span',{},'Live')),
+    h('form',{class:'joinform', onsubmit: e => {
+      e.preventDefault();
+      const code = pin.value.replace(/\D/g,''), name = cleanName(nick.value);
+      if (code.length !== 6){ toast('The game PIN is the 6-digit number on the screen.', true); pin.focus(); return; }
+      if (!name){ toast('Type a name so you show up on the screen.', true); nick.focus(); return; }
+      store.set(KEY_NAME, name);
+      playerBegin(code, name);
+    }},
+      pin, nick,
+      h('button',{class:'btn primary big', type:'submit'},'Join'),
+      errMsg && h('div',{class:'err'}, errMsg)
+    ),
+    h('button',{class:'hostlink', onclick: editor},'Lecturer? Set up and host a quiz')
+  )));
+  (prefill ? nick : pin).focus();
+}
+
+function getPid(){
+  // Per browser tab, so a reload keeps your score but two tabs count as two players.
+  let id = null;
+  try{ id = sessionStorage.getItem(KEY_PID); }catch(e){}
+  if (!id){ id = randId(); try{ sessionStorage.setItem(KEY_PID, id); }catch(e){} }
+  return id;
+}
+
+function playerBegin(code, name){
+  if (typeof Peer === 'undefined'){ playerJoinForm(code, "The page didn't load fully. Check your internet connection and reload."); return; }
+  P = {code, name, pid: getPid(), peer:null, conn:null, closedByUs:false, attempts:0, joined:false, retryTimer:null, score:0, view:null};
+  playerConnect();
+}
+
+function playerConnect(){
+  if (!P) return;
+  clearTimeout(P.retryTimer);
+  if (P.peer){ const old = P.peer; P.peer = null; try{ old.destroy(); }catch(e){} }
+  if (!P.joined) render(centerMsg('Joining…', 'Game PIN ' + P.code));
+  else pReconnecting();
+  const me = P;
+  const peer = new Peer({debug: 1});
+  me.peer = peer;
+  const giveUp = setTimeout(() => { if (P === me && me.peer === peer && !(me.conn && me.conn.open)) connFailed(); }, 15000);
+  peer.on('open', () => {
+    if (P !== me || me.peer !== peer) return;
+    const conn = peer.connect(PREFIX + me.code, {reliable: true});
+    me.conn = conn;
+    conn.on('open', () => { clearTimeout(giveUp); me.attempts = 0; send(conn, {t:'join', pid: me.pid, name: me.name}); });
+    conn.on('data', m => { if (P === me && me.conn === conn) playerOnMsg(m); });
+    const lost = () => { if (P === me && me.conn === conn && !me.closedByUs) scheduleRetry(); };
+    conn.on('close', lost); conn.on('error', lost);
+  });
+  peer.on('error', err => {
+    if (P !== me || me.peer !== peer) return;
+    clearTimeout(giveUp);
+    if (err.type === 'peer-unavailable' && !me.joined){
+      const c = me.code; playerJoinForm(c, "Couldn't find a game with that PIN. Check the number on the screen."); return;
+    }
+    connFailed();
+  });
+}
+function connFailed(){
+  if (!P) return;
+  if (!P.joined){ const c = P.code; playerJoinForm(c, "Can't reach the game. If you're on university Wi-Fi, switch to mobile data and try again."); }
+  else scheduleRetry();
+}
+function scheduleRetry(){
+  if (!P || P.closedByUs) return;
+  P.attempts++;
+  if (P.attempts > 15){
+    render(pShell(h('div',{class:'pfull'}, h('div',{class:'big'},'Lost connection'),
+      h('div',{class:'muted'},'Check your signal, then tap to rejoin. Your score is kept.'),
+      h('button',{class:'btn primary big', onclick: () => { P.attempts = 0; playerConnect(); }},'Rejoin'))));
+    return;
+  }
+  pReconnecting();
+  clearTimeout(P.retryTimer);
+  P.retryTimer = setTimeout(playerConnect, Math.min(800 * P.attempts, 4000));
+}
+
+function pShell(body, bg){
+  return h('div',{class:'player ' + (bg || '')},
+    h('div',{class:'pbar'}, h('span',{}, P ? P.name : ''), h('span',{class:'sc'}, fmt(P ? P.score : 0))),
+    body);
+}
+function pReconnecting(){
+  if (P && P.view === 'reconnecting') return;
+  if (P) P.view = 'reconnecting';
+  render(pShell(h('div',{class:'pfull'}, h('div',{class:'spinner'}), h('div',{class:'big', style:'font-size:1.6rem'},'Reconnecting…'), h('div',{class:'muted'},'Keep this page open. Your score is kept.'))));
+}
+
+function playerOnMsg(m){
+  if (!P || !m || typeof m !== 'object') return;
+  switch (m.t){
+    case 'welcome': P.joined = true; P.name = m.name; P.score = m.score || 0; P.title = m.title; break;
+    case 'lobby': pWaiting("You're in!", 'Look for your name on the screen. The quiz will start soon.'); break;
+    case 'wait': pWaiting("You're in!", 'You\'ll join from the next question.'); break;
+    case 'question': pQuestion(m); break;
+    case 'locked': pLocked(m.choice); break;
+    case 'result': pResult(m); break;
+    case 'final': pFinal(m); break;
+    case 'ended':
+      P.closedByUs = true; try{ P.peer.destroy(); }catch(e){}
+      render(pShell(h('div',{class:'pfull'}, h('div',{class:'big'},'Game over'), h('div',{class:'muted'}, m.reason || 'The game has ended.'),
+        h('button',{class:'btn', onclick: () => playerJoinForm('')},'Join another game'))));
+      break;
+    case 'kicked':
+      P.closedByUs = true; try{ P.peer.destroy(); }catch(e){}
+      render(pShell(h('div',{class:'pfull'}, h('div',{class:'big'},'Removed'), h('div',{class:'muted'},'The host removed you from this game.'))));
+      break;
+  }
+}
+function pWaiting(title, sub){
+  P.view = 'wait';
+  render(pShell(h('div',{class:'pfull'}, h('div',{class:'big'}, title), h('div',{class:'muted'}, sub), P.title && h('div',{class:'muted', style:'margin-top:20px'}, P.title))));
+}
+function pQuestion(m){
+  if (m.locked != null){ pLocked(m.choice != null ? m.choice : m.locked); return; }
+  P.view = 'question'; P.qi = m.qi;
+  const end = Date.now() + m.timeLeft;
+  const tEl = h('span',{}, Math.ceil(m.timeLeft / 1000) + 's');
+  let done = false;
+  const pick = (i) => {
+    if (done) return; done = true;
+    send(P.conn, {t:'answer', qi: m.qi, choice: i});
+    pLocked(i);
+  };
+  render(pShell(h('div',{class:'pbody'},
+    h('div',{class:'pmeta'}, h('span',{}, 'Question ' + (m.qi+1) + ' of ' + m.total), tEl),
+    h('div',{class:'pq'}, m.text),
+    h('div',{class:'pgrid' + (m.options.length === 2 ? ' one' : '')}, m.options.map((o,i) =>
+      h('button',{class:'pbtn', style:'background:' + COLORS[i], onclick: () => pick(i)}, h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o))))
+  )));
+  addTick(() => {
+    const left = Math.max(0, end - Date.now());
+    tEl.textContent = Math.ceil(left / 1000) + 's';
+    if (left <= 0 && !done){ done = true; pWaiting("Time's up", 'Waiting for the results…'); }
+  }, 250);
+}
+function pLocked(choice){
+  P.view = 'locked';
+  render(pShell(h('div',{class:'pfull', style:'background:' + COLORS[choice]},
+    h('div',{class:'huge'}, SHAPES[choice]),
+    h('div',{class:'big', style:'font-size:1.8rem'},'Answer locked in'),
+    h('div',{},'Waiting for everyone else…'))));
+}
+function pResult(m){
+  P.view = 'result'; P.score = m.score;
+  let cls, title, extra;
+  if (!m.answered){ cls = 'res-none'; title = "Time's up"; extra = 'The answer was: ' + m.correctText; }
+  else if (m.correct){ cls = 'res-ok'; title = 'Correct!'; extra = m.streak >= 2 ? m.streak + ' in a row' : ''; }
+  else { cls = 'res-bad'; title = 'Not this time'; extra = 'The answer was: ' + m.correctText; }
+  render(pShell(h('div',{class:'pfull ' + cls},
+    h('div',{class:'huge'}, !m.answered ? '⏱' : m.correct ? '✓' : '✗'),
+    h('div',{class:'big'}, title),
+    h('div',{class:'pts'}, '+' + fmt(m.points)),
+    extra && h('div',{}, extra),
+    h('div',{style:'margin-top:16px;font-weight:700'}, "You're in " + ordinal(m.rank) + ' place of ' + m.of)
+  )));
+}
+function pFinal(m){
+  P.view = 'final'; P.score = m.score;
+  const medal = m.rank === 1 ? '🥇' : m.rank === 2 ? '🥈' : m.rank === 3 ? '🥉' : '🏁';
+  render(pShell(h('div',{class:'pfull'},
+    h('div',{class:'huge'}, medal),
+    h('div',{class:'big'}, ordinal(m.rank) + ' place'),
+    h('div',{class:'muted'}, 'out of ' + m.of + ' players'),
+    h('div',{class:'pts'}, fmt(m.score) + ' points'),
+    h('div',{}, m.correct + ' of ' + m.total + ' correct')
+  )));
+}
+
+/* ---------- global wiring ---------- */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (G && G.opened) requestWakeLock();
+  if (P && P.joined && !P.closedByUs && !(P.conn && P.conn.open)){ P.attempts = 0; playerConnect(); }
+});
+document.addEventListener('keydown', e => {
+  // Presentation clickers send PageDown / Right arrow: use them to move the host screen on.
+  if (!G || !G.opened) return;
+  const tag = (document.activeElement && document.activeElement.tagName) || '';
+  if (['INPUT','TEXTAREA','SELECT'].includes(tag)) return;
+  if (['ArrowRight','PageDown',' ','Enter'].includes(e.key)){
+    const b = document.querySelector('[data-next]');
+    if (b){ e.preventDefault(); b.click(); }
+  }
+});
+window.addEventListener('beforeunload', e => { if (G && G.opened && G.players.size){ e.preventDefault(); e.returnValue = ''; } });
+
+(function boot(){
+  const params = new URLSearchParams(location.search);
+  if (params.has('host')) editor();
+  else playerJoinForm((params.get('join') || '').replace(/\D/g,'').slice(0,6));
+})();
+</script>
+</body>
+</html>
