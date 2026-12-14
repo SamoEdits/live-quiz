@@ -348,18 +348,18 @@ const idb = {
   async get(k){ const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
   async set(k, v){ const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
 };
-const SLOTS = [['join','Join'], ['countdown','Countdown'], ['reveal','Reveal']];
-let pack = {music: [], join: null, countdown: null, reveal: null};
+const SLOTS = [['join','Join'], ['countdown','Countdown'], ['reveal','Reveal'], ['leaderboard','Leaderboard']];
+let pack = {music: [], lobby: null, join: null, countdown: null, reveal: null, leaderboard: null};
 function normPack(p){
   const ok = x => (x && typeof x.data === 'string' && /^data:audio\/[\w.+-]+;base64,/.test(x.data)) ? {name: String(x.name || 'Sound').slice(0,80), data: x.data} : null;
   p = p || {};
-  return {music: (Array.isArray(p.music) ? p.music : []).map(ok).filter(Boolean).slice(0,40), join: ok(p.join), countdown: ok(p.countdown), reveal: ok(p.reveal)};
+  return {music: (Array.isArray(p.music) ? p.music : []).map(ok).filter(Boolean).slice(0,40), lobby: ok(p.lobby), join: ok(p.join), countdown: ok(p.countdown), reveal: ok(p.reveal), leaderboard: ok(p.leaderboard)};
 }
 const packReady = (async () => { try{ const p = await idb.get('soundpack'); if (p) pack = normPack(p); }catch(e){} })();
 async function savePack(){ try{ await idb.set('soundpack', pack); }catch(e){ toast("Couldn't keep the sounds in this browser. Check it isn't in private mode.", true); } }
 
 const SND = {
-  ctx: null, musicGain: null, sfxGain: null, buf: {music: [], join: null, countdown: null, reveal: null},
+  ctx: null, musicGain: null, sfxGain: null, buf: {music: [], lobby: null, join: null, countdown: null, reveal: null, leaderboard: null},
   live: [], order: [], next: 0, ready: null,
   init(){
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -380,8 +380,8 @@ const SND = {
   },
   async decodeAll(){
     await packReady;
-    const [j, c, r, ...m] = await Promise.all([this.decode(pack.join), this.decode(pack.countdown), this.decode(pack.reveal), ...pack.music.map(x => this.decode(x))]);
-    this.buf = {join: j, countdown: c, reveal: r, music: m.filter(Boolean)};
+    const [lo, j, c, r, lb, ...m] = await Promise.all([this.decode(pack.lobby), this.decode(pack.join), this.decode(pack.countdown), this.decode(pack.reveal), this.decode(pack.leaderboard), ...pack.music.map(x => this.decode(x))]);
+    this.buf = {lobby: lo, join: j, countdown: c, reveal: r, leaderboard: lb, music: m.filter(Boolean)};
     this.shuffle();
   },
   shuffle(){ this.order = this.buf.music.map((_, i) => i).sort(() => Math.random() - 0.5); this.next = 0; },
@@ -391,11 +391,12 @@ const SND = {
     this.musicGain.gain.value = audioSet.music * on;
     this.sfxGain.gain.value = audioSet.sfx * on;
   },
-  play(buf, bus, when, offset, tag){
+  play(buf, bus, when, offset, tag, loop){
     if (!this.ctx || !buf) return null;
     try{ this.ctx.resume(); }catch(e){}
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
     s.buffer = buf; s.connect(g); g.connect(bus);
+    if (loop){ s.loop = true; s.loopStart = 0; s.loopEnd = buf.duration; }
     s.start(this.ctx.currentTime + Math.max(0, when || 0), Math.max(0, Math.min(offset || 0, buf.duration - 0.05)));
     const h = {s, g, tag}; this.live.push(h);
     s.onended = () => { this.live = this.live.filter(x => x !== h); };
@@ -411,6 +412,13 @@ const SND = {
   },
   join(){ if (this.live.filter(h => h.tag === 'join').length < 3) this.play(this.buf.join, this.sfxGain, 0, 0, 'join'); },
   reveal(){ this.play(this.buf.reveal, this.sfxGain, 0, 0, 'reveal'); },
+  leaderboard(){ this.play(this.buf.leaderboard, this.sfxGain, 0, 0, 'leaderboard'); },
+  async lobby(){
+    if (this.ready) await this.ready;
+    if (!G || G.phase !== 'lobby' || !this.buf.lobby || this.live.some(h => h.tag === 'lobby')) return;
+    const h = this.play(this.buf.lobby, this.musicGain, 0, 0, 'lobby', true);
+    if (h){ const now = this.ctx.currentTime; h.g.gain.setValueAtTime(0, now); h.g.gain.linearRampToValueAtTime(1, now + 1.5); }
+  },
   // One pop on each of the last 10 seconds of a countdown that is `secs` long from now.
   pops(secs){ for (let k = Math.min(10, Math.floor(secs)); k >= 1; k--) this.play(this.buf.countdown, this.sfxGain, secs - k, 0, 'pop'); },
   // Line the end of the track up with the end of the timer.
@@ -473,7 +481,16 @@ function soundPanel(){
     h('div',{class:'help', style:'margin-top:0'},'These play from this computer only and are kept in this browser, not online. Music plays during questions, timed so each track ends as the timer runs out (30-second tracks fit best). Tracks are shuffled.'),
     h('div',{class:'sndgrid'},
       h('div',{},
-        h('div',{class:'lbl'},'Music (' + pack.music.length + ')'),
+        h('div',{class:'lbl'},'Lobby music (loops while players join)'),
+        (() => {
+          const fin = h('input',{type:'file', accept:'audio/*', style:'display:none', onchange: async e => { try{ pack.lobby = await readAudioFile(e.target.files[0]); changed(); }catch(err){} }});
+          return h('div',{class:'sndrow', style:'margin-bottom:14px'},
+            h('button',{class:'icon', title:'Play', disabled: !pack.lobby, onclick: () => preview(pack.lobby, audioSet.music)},'▶'),
+            h('span',{class:'nm'}, pack.lobby ? pack.lobby.name : h('span',{class:'muted'},'none')),
+            h('button',{class:'btn small', onclick: () => fin.click()}, pack.lobby ? 'Change' : 'Choose'),
+            pack.lobby && h('button',{class:'icon', title:'Remove', onclick: () => { pack.lobby = null; changed(); }},'✕'), fin);
+        })(),
+        h('div',{class:'lbl'},'Question music (' + pack.music.length + ')'),
         pack.music.length ? pack.music.map((m, i) => h('div',{class:'sndrow'},
           h('button',{class:'icon', title:'Play', onclick: () => preview(m, audioSet.music)},'▶'),
           h('span',{class:'nm'}, m.name),
@@ -561,6 +578,9 @@ function editor(){
         h('button',{class:'btn small danger', onclick: ()=>{ if (confirm('Delete all questions?')){ quiz.questions = []; saveQuiz(); editor(); } }},'Clear all'),
         fileIn
       ),
+      h('label',{class:'sndvol', style:'margin-top:12px;color:var(--text)'}, 'After an answer is shown, move on automatically after',
+        h('select',{style:'background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:.35em .5em', onchange: e => { gameSet.auto = +e.target.value; store.set(KEY_SET, gameSet); }},
+          [0,10,15,20,30,45,60].map(s => h('option',{value:s, selected: gameSet.auto === s}, s ? s + ' seconds' : 'Off (wait for me)')))),
       h('div',{class:'help'},'Questions save automatically in this browser. CSV columns: ',
         h('code',{},'Question, Option A, Option B, Option C, Option D, Correct (A-D), Time (seconds)'),
         '. Leave C and D blank for two-option questions. For more than one correct answer, write them like ', h('code',{},'A;C'),
@@ -810,7 +830,7 @@ function broadcastState(){ for (const p of G.players.values()) sendStateTo(p); }
 function startCountdown(){
   G.phase = 'countdown'; G.cdEnd = Date.now() + 10000;
   clearTimeout(G.timer); G.timer = setTimeout(() => startQuestion(0), 10000);
-  SND.stop(null, 0.2); SND.pops(10);
+  SND.stop(null, 1.2); SND.pops(10);
   broadcastState(); hostRender();
 }
 function viewCountdown(){
@@ -850,7 +870,7 @@ function endQuestion(){
   SND.stop('music', 0.5); SND.stop('pop', 0.02); SND.reveal();
   G.phase = 'reveal'; broadcastState(); hostRender();
 }
-function showLeaderboard(){ G.phase = 'leaderboard'; hostRender(); }
+function showLeaderboard(){ G.phase = 'leaderboard'; SND.leaderboard(); hostRender(); }
 function finishGame(){ G.phase = 'final'; broadcastState(); hostRender(); }
 function playAgain(){
   if (!confirm('Start again with the same players? Scores go back to zero.')) return;
@@ -882,9 +902,23 @@ function fullscreenBtn(){
 }
 function nextBtn(label, fn){ return h('button',{class:'btn primary big', 'data-next':'1', onclick: fn}, label); }
 
+/* ---------- auto-advance after the answer reveal and the leaderboard ---------- */
+const KEY_SET = 'quizlive.settings.v1';
+let gameSet = Object.assign({auto: 20}, store.get(KEY_SET, {}));
+function armAuto(){
+  if (!gameSet.auto) return;
+  const btn = document.querySelector('[data-next]'); if (!btn) return;
+  const base = btn.textContent, end = Date.now() + gameSet.auto * 1000;
+  let id = null;
+  const hold = h('button',{class:'btn ghost', title:'Stay on this screen until you move on', onclick: () => { clearInterval(id); btn.textContent = base; hold.remove(); }},'Hold');
+  btn.parentNode.insertBefore(hold, btn);
+  const upd = () => { const s = Math.ceil((end - Date.now()) / 1000); if (s <= 0){ clearInterval(id); btn.click(); return; } btn.textContent = base + '  ' + s; };
+  upd(); id = addTick(upd, 250);
+}
 function hostRender(){
   if (!G) return;
   ({lobby: viewLobby, countdown: viewCountdown, question: viewQuestion, reveal: viewReveal, leaderboard: viewLeaderboard, final: viewFinal})[G.phase]();
+  if (G.phase === 'reveal' || G.phase === 'leaderboard') armAuto();
 }
 function hostUpdate(){
   if (!G) return;
@@ -896,6 +930,7 @@ function hostUpdate(){
 }
 
 function viewLobby(){
+  SND.lobby();
   const isFile = location.protocol === 'file:';
   if (!G.qrEl){
     G.qrEl = h('div',{class:'qr'});
