@@ -92,6 +92,11 @@ textarea.field{resize:vertical;min-height:64px}
 .timerwrap{display:flex;align-items:center;justify-content:center;gap:3vw}
 .timer{width:clamp(80px,9vw,140px);height:clamp(80px,9vw,140px);border-radius:50%;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:clamp(2rem,4vw,3.6rem);font-weight:850;font-variant-numeric:tabular-nums}
 .timer.low{background:var(--bad)}
+.qimg{line-height:0}
+.qimg img{max-height:36vh;max-width:56vw;border-radius:14px;display:block;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.grid.compact .opt{min-height:9vh;padding:1.1vh 1.4vw}
+.qpic{display:flex;align-items:center;gap:12px;margin-top:10px}
+.qpic img{max-height:110px;max-width:220px;border-radius:8px;border:1px solid var(--line)}
 .answered{text-align:center;font-size:clamp(1rem,1.8vw,1.6rem)}
 .answered b{display:block;font-size:clamp(2rem,4vw,3.6rem)}
 .timebar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden}
@@ -171,6 +176,7 @@ const COLORS = ['var(--c0)','var(--c1)','var(--c2)','var(--c3)'];
 const SHAPES = ['▲','◆','●','■'];
 const LETTERS = ['A','B','C','D'];
 const TIMES = [5,10,15,20,30,45,60,90,120];
+const IMG_OK = /^(data:image\/(png|jpe?g|gif|webp);base64,|https:\/\/)/i;
 
 const SAMPLE = {
   title: 'Film Basics Warm-up',
@@ -265,17 +271,42 @@ function parseCsv(text){
    EDITOR (host only)
    ============================================================ */
 let quiz = normaliseQuiz(store.get(KEY_QUIZ, null) || SAMPLE);
-function blankQ(){ return {text:'', options:['','','',''], correct:0, time:20}; }
+function blankQ(){ return {text:'', options:['','','',''], correct:[0], time:20, image:''}; }
 function normaliseQuiz(q){
   const out = {title: String((q && q.title) || 'Untitled quiz'), questions: []};
   for (const x of ((q && q.questions) || [])){
     const opts = (Array.isArray(x.options) ? x.options : []).slice(0,4).map(o => String(o == null ? '' : o));
     while (opts.length < 4) opts.push('');
-    out.questions.push({text:String(x.text||''), options:opts, correct: Math.min(3, Math.max(0, x.correct|0)), time: TIMES.includes(+x.time) ? +x.time : 20});
+    let corr = (Array.isArray(x.correct) ? x.correct : [x.correct]).map(n => n | 0).filter(n => n >= 0 && n < 4);
+    corr = [...new Set(corr)].sort(); if (!corr.length) corr = [0];
+    out.questions.push({text:String(x.text||''), options:opts, correct: corr, time: TIMES.includes(+x.time) ? +x.time : 20,
+                        image: (typeof x.image === 'string' && IMG_OK.test(x.image)) ? x.image : ''});
   }
   return out;
 }
-function saveQuiz(){ store.set(KEY_QUIZ, quiz); }
+let saveWarned = false;
+function saveQuiz(){
+  try{ localStorage.setItem(KEY_QUIZ, JSON.stringify(quiz)); saveWarned = false; }
+  catch(e){ if (!saveWarned){ saveWarned = true; toast("This quiz is too big to keep in the browser (usually too many pictures). It still works now, but use Save quiz to file so you don't lose it.", true); } }
+}
+function loadPicture(file, cb){
+  if (!file) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      cb(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => toast("Couldn't read that picture. Try a JPG or PNG.", true);
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(file);
+}
+function lettersOf(arr){ return arr.map(i => LETTERS[i]).join(' & '); }
 
 function editor(){
   const qs = quiz.questions;
@@ -299,7 +330,8 @@ function editor(){
       ),
       h('div',{class:'help'},'Questions save automatically in this browser. CSV columns: ',
         h('code',{},'Question, Option A, Option B, Option C, Option D, Correct (A-D), Time (seconds)'),
-        '. Leave C and D blank for two-option questions. Imported CSV questions are added to the end.')
+        '. Leave C and D blank for two-option questions. For more than one correct answer, write them like ', h('code',{},'A;C'),
+        '. Imported CSV questions are added to the end. Pictures show on the big screen only.')
     ),
     qs.map((q,i) => questionCard(q,i)),
     h('button',{class:'btn big', style:'width:100%', onclick: ()=>{ qs.push(blankQ()); saveQuiz(); editor(); setTimeout(()=>{ window.scrollTo(0, document.body.scrollHeight); const t=document.querySelectorAll('textarea'); if (t.length) t[t.length-1].focus(); }, 30); }},'+ Add question'),
@@ -320,20 +352,28 @@ function questionCard(q, i){
       h('div',{class:'spacer'}),
       h('select',{title:'Time limit', 'aria-label':'Time limit', onchange: e => { q.time = +e.target.value; saveQuiz(); }},
         TIMES.map(t => h('option',{value:t, selected: q.time === t}, t + ' sec'))),
+      h('button',{class:'btn small', title:'Show a picture with this question on the big screen', onclick: e => e.currentTarget.nextSibling.click()}, q.image ? 'Change picture' : 'Add picture'),
+      h('input',{type:'file', accept:'image/*', style:'display:none', onchange: e => loadPicture(e.target.files[0], url => { q.image = url; saveQuiz(); editor(); })}),
       h('button',{class:'icon', title:'Move up', onclick: ()=>move(-1)},'↑'),
       h('button',{class:'icon', title:'Move down', onclick: ()=>move(1)},'↓'),
       h('button',{class:'icon', title:'Duplicate', onclick: ()=>{ qs.splice(i+1, 0, JSON.parse(JSON.stringify(q))); saveQuiz(); editor(); }},'⧉'),
       h('button',{class:'icon', title:'Delete', onclick: ()=>{ if (!q.text.trim() || confirm('Delete question ' + (i+1) + '?')){ qs.splice(i,1); saveQuiz(); editor(); } }},'✕')
     ),
     h('textarea',{class:'field', placeholder:'Type the question', maxlength:300, oninput: e => { q.text = e.target.value; saveQuiz(); }}, q.text),
+    q.image && h('div',{class:'qpic'}, h('img',{src:q.image, alt:'Picture for question ' + (i+1)}),
+      h('button',{class:'btn small ghost', onclick: () => { q.image = ''; saveQuiz(); editor(); }},'Remove picture')),
     h('div',{class:'opts'}, [0,1,2,3].map(j => {
-      const row = h('div',{class:'optrow' + (q.correct === j ? ' correct' : '')},
+      const box = h('input',{type:'checkbox', checked: q.correct.includes(j), onchange: e => {
+        if (e.target.checked) q.correct = [...new Set([...q.correct, j])].sort();
+        else if (q.correct.length > 1) q.correct = q.correct.filter(k => k !== j);
+        else { e.target.checked = true; toast('Each question needs at least one correct answer.', true); return; }
+        saveQuiz();
+        row.parentNode.querySelectorAll('.optrow').forEach((r,k) => r.classList.toggle('correct', q.correct.includes(k)));
+      }});
+      const row = h('div',{class:'optrow' + (q.correct.includes(j) ? ' correct' : '')},
         h('div',{class:'sw', style:'background:' + COLORS[j]}, SHAPES[j]),
         h('input',{type:'text', maxlength:120, placeholder: 'Option ' + LETTERS[j] + (j >= 2 ? ' (optional)' : ''), value: q.options[j], oninput: e => { q.options[j] = e.target.value; saveQuiz(); }}),
-        h('label',{}, h('input',{type:'radio', name:'c' + i, checked: q.correct === j, onchange: () => {
-          q.correct = j; saveQuiz();
-          row.parentNode.querySelectorAll('.optrow').forEach((r,k) => r.classList.toggle('correct', k === j));
-        }}), 'Correct')
+        h('label',{}, box, 'Correct')
       );
       return row;
     }))
@@ -347,15 +387,15 @@ function validate(qz){
     const filled = q.options.filter(o => o.trim()).length;
     if (!q.text.trim()) errs.push('Question ' + (i+1) + ' has no question text.');
     else if (filled < 2) errs.push('Question ' + (i+1) + ' needs at least two options.');
-    else if (!q.options[q.correct].trim()) errs.push('Question ' + (i+1) + ': the option marked correct is empty.');
+    else if (q.correct.some(j => !q.options[j].trim())) errs.push('Question ' + (i+1) + ': an option marked correct is empty.');
   });
   return errs;
 }
 function compile(qz){
   return qz.questions.map(q => {
-    const options = []; let correct = 0;
-    q.options.forEach((o,i) => { if (o.trim()){ if (i === q.correct) correct = options.length; options.push(o.trim()); } });
-    return {text: q.text.trim(), options, correct, time: q.time};
+    const options = [], correct = [];
+    q.options.forEach((o,i) => { if (o.trim()){ if (q.correct.includes(i)) correct.push(options.length); options.push(o.trim()); } });
+    return {text: q.text.trim(), options, correct, time: q.time, image: q.image || ''};
   });
 }
 function exportQuiz(){
@@ -365,7 +405,8 @@ function exportQuiz(){
 function csvTemplate(){
   const rows = [['Question','Option A','Option B','Option C','Option D','Correct','Time'],
     ['Which shot size usually frames a character from the waist up?','Medium shot','Close-up','Long shot','Extreme close-up','A','20'],
-    ['True or false: 25 fps is the UK broadcast standard','True','False','','','A','10']];
+    ['True or false: 25 fps is the UK broadcast standard','True','False','','','A','10'],
+    ['Which of these are Avid codecs?','DNxHD','ProRes','DNxHR','H.264','A;C','20']];
   download('quiz-template.csv', '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
 }
 function importFile(file){
@@ -388,14 +429,16 @@ function importFile(file){
           const text = (r[0]||'').trim();
           const opts = [1,2,3,4].map(k => (r[k]||'').trim());
           if (!text || opts.filter(Boolean).length < 2){ skipped++; continue; }
-          let c = (r[5]||'').trim(), correct = 0;
-          if (/^[A-Da-d]$/.test(c)) correct = c.toUpperCase().charCodeAt(0) - 65;
-          else if (/^[1-4]$/.test(c)) correct = +c - 1;
-          else { const m = opts.findIndex(o => o && o.toLowerCase() === c.toLowerCase()); correct = m >= 0 ? m : 0; }
-          if (!opts[correct]){ skipped++; continue; }
+          const c = (r[5]||'').trim();
+          let correct;
+          if (/^[A-Da-d](\s*[;,&/ ]\s*[A-Da-d])*$/.test(c)) correct = c.toUpperCase().match(/[A-D]/g).map(L => L.charCodeAt(0) - 65);
+          else if (/^[1-4](\s*[;,&/ ]\s*[1-4])*$/.test(c)) correct = c.match(/[1-4]/g).map(n => +n - 1);
+          else { const m = opts.findIndex(o => o && o.toLowerCase() === c.toLowerCase()); correct = [m >= 0 ? m : 0]; }
+          correct = [...new Set(correct)].sort();
+          if (correct.some(k => !opts[k])){ skipped++; continue; }
           let t = parseInt(r[6], 10); if (!t) t = 20;
           t = TIMES.reduce((a,b) => Math.abs(b - t) < Math.abs(a - t) ? b : a);
-          quiz.questions.push({text, options: opts, correct, time: t}); added++;
+          quiz.questions.push({text, options: opts, correct, time: t, image: ''}); added++;
         }
         saveQuiz(); editor();
         toast('Added ' + added + ' question' + (added === 1 ? '' : 's') + (skipped ? ', skipped ' + skipped + ' incomplete row' + (skipped === 1 ? '' : 's') : '') + '.', !added);
@@ -506,14 +549,14 @@ function resultMsg(p){
   const q = G.questions[G.qi], r = p.answers[G.qi];
   return {t:'result', qi:G.qi, total:G.questions.length, answered: !!(r && r.choice != null), correct: !!(r && r.correct),
           points: r ? r.points : 0, score: p.score, rank: rankOf(p), of: G.players.size, streak: p.streak,
-          correctText: q.options[q.correct], correctIdx: q.correct, last: G.qi === G.questions.length - 1};
+          correctText: q.correct.map(i => q.options[i]).join(' / '), multi: q.correct.length > 1, last: G.qi === G.questions.length - 1};
 }
 function sendStateTo(p){
   if (!p.conn) return;
   if (G.phase === 'lobby') send(p.conn, {t:'lobby', title:G.title});
   else if (G.phase === 'question'){
     const q = G.questions[G.qi], a = G.answers.get(p.pid);
-    send(p.conn, {t:'question', qi:G.qi, total:G.questions.length, text:q.text, options:q.options,
+    send(p.conn, {t:'question', qi:G.qi, total:G.questions.length, text:q.text, options:q.options, hasImage: !!q.image,
                   timeLeft: Math.max(0, G.qEnd - Date.now()), locked: a ? a.choice : null});
   }
   else if (G.phase === 'reveal' || G.phase === 'leaderboard'){
@@ -539,7 +582,7 @@ function endQuestion(){
   const q = G.questions[G.qi];
   for (const p of G.players.values()){
     const a = G.answers.get(p.pid);
-    const correct = !!a && a.choice === q.correct;
+    const correct = !!a && q.correct.includes(a.choice);
     let pts = 0;
     if (correct) pts = Math.round(1000 * (1 - Math.min(1, a.ms / (q.time * 1000)) / 2));   // 500 to 1000, faster = more
     p.score += pts; p.streak = correct ? p.streak + 1 : 0;
@@ -636,12 +679,13 @@ function viewQuestion(){
   render(h('div',{class:'host'},
     h('div',{class:'qmeta'}, h('span',{}, 'Question ' + (G.qi+1) + ' of ' + G.questions.length), h('div',{class:'spacer'}), h('span',{}, G.title)),
     h('h1',{class:'qtext'}, q.text),
-    h('div',{class:'timerwrap'},
+    h('div',{class:'timerwrap' + (q.image ? ' withpic' : '')},
       h('div',{class:'timer', id:'timer'}, q.time),
+      q.image && h('div',{class:'qimg'}, h('img',{src:q.image, alt:''})),
       h('div',{class:'answered', id:'answered'})
     ),
     h('div',{class:'timebar'}, h('div',{id:'timebar', style:'width:100%'})),
-    h('div',{class:'grid'}, q.options.map((o,i) => h('div',{class:'opt', style:'background:' + COLORS[i]}, h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o)))),
+    h('div',{class:'grid' + (q.image ? ' compact' : '')}, q.options.map((o,i) => h('div',{class:'opt', style:'background:' + COLORS[i]}, h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o)))),
     h('div',{class:'hostbar'}, fullscreenBtn(), h('div',{class:'spacer'}), h('button',{class:'btn ghost', onclick: endQuestion},'End question now'))
   ));
   hostUpdate();
@@ -661,20 +705,21 @@ function viewReveal(){
   for (const p of G.players.values()){ const a = p.answers[G.qi]; if (a && a.choice != null) counts[a.choice]++; }
   const answered = counts.reduce((s,n) => s + n, 0);
   const max = Math.max(1, ...counts);
-  const pct = answered ? Math.round(100 * counts[q.correct] / answered) : 0;
+  const right = q.correct.reduce((s,i) => s + counts[i], 0);
+  const pct = answered ? Math.round(100 * right / answered) : 0;
   const last = G.qi === G.questions.length - 1;
   const cols = q.options.map((o,i) => {
     const b = h('div',{class:'b', style:'height:0;background:' + COLORS[i]});
     setTimeout(() => { b.style.height = (100 * counts[i] / max * 0.78) + '%'; }, 60);
-    return h('div',{class:'barcol' + (i === q.correct ? '' : ' dim')}, h('div',{class:'n'}, counts[i]), b, h('div',{class:'s'}, SHAPES[i] + (i === q.correct ? ' ✓' : '')));
+    return h('div',{class:'barcol' + (q.correct.includes(i) ? '' : ' dim')}, h('div',{class:'n'}, counts[i]), b, h('div',{class:'s'}, SHAPES[i] + (q.correct.includes(i) ? ' ✓' : '')));
   });
   render(h('div',{class:'host'},
     h('div',{class:'qmeta'}, h('span',{}, 'Question ' + (G.qi+1) + ' of ' + G.questions.length)),
     h('h1',{class:'qtext'}, q.text),
     h('div',{class:'bars'}, cols),
-    h('div',{class:'stat'}, answered ? pct + '% got it right (' + counts[q.correct] + ' of ' + answered + ' who answered)' : 'No one answered this one.'),
-    h('div',{class:'grid'}, q.options.map((o,i) => h('div',{class:'opt' + (i === q.correct ? '' : ' dim'), style:'background:' + COLORS[i]},
-      h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o), i === q.correct && h('span',{class:'tick'},'✓')))),
+    h('div',{class:'stat'}, answered ? pct + '% got it right (' + right + ' of ' + answered + ' who answered)' : 'No one answered this one.'),
+    h('div',{class:'grid'}, q.options.map((o,i) => h('div',{class:'opt' + (q.correct.includes(i) ? '' : ' dim'), style:'background:' + COLORS[i]},
+      h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o), q.correct.includes(i) && h('span',{class:'tick'},'✓')))),
     h('div',{class:'hostbar'}, fullscreenBtn(), h('div',{class:'spacer'}),
       last ? nextBtn('Final results ▶', finishGame) : nextBtn('Leaderboard ▶', showLeaderboard))
   ));
@@ -731,7 +776,7 @@ function resultsCsv(){
   qs.forEach((q,i) => {
     const as = ps.map(p => p.answers[i]).filter(a => a && a.choice != null);
     const right = as.filter(a => a.correct).length;
-    rows.push(['Q' + (i+1), q.text, LETTERS[q.correct] + ': ' + q.options[q.correct], as.length, right,
+    rows.push(['Q' + (i+1), q.text, q.correct.map(k => LETTERS[k] + ': ' + q.options[k]).join(' / '), as.length, right,
       as.length ? Math.round(100 * right / as.length) + '%' : '', as.length ? (as.reduce((s,a) => s + a.ms, 0) / as.length / 1000).toFixed(1) : '']);
   });
   return '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -881,6 +926,7 @@ function pQuestion(m){
   render(pShell(h('div',{class:'pbody'},
     h('div',{class:'pmeta'}, h('span',{}, 'Question ' + (m.qi+1) + ' of ' + m.total), tEl),
     h('div',{class:'pq'}, m.text),
+    m.hasImage && h('div',{class:'muted', style:'text-align:center'},'Look at the big screen for the picture'),
     h('div',{class:'pgrid' + (m.options.length === 2 ? ' one' : '')}, m.options.map((o,i) =>
       h('button',{class:'pbtn', style:'background:' + COLORS[i], onclick: () => pick(i)}, h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o))))
   )));
@@ -900,9 +946,9 @@ function pLocked(choice){
 function pResult(m){
   P.view = 'result'; P.score = m.score;
   let cls, title, extra;
-  if (!m.answered){ cls = 'res-none'; title = "Time's up"; extra = 'The answer was: ' + m.correctText; }
+  if (!m.answered){ cls = 'res-none'; title = "Time's up"; extra = (m.multi ? 'Right answers: ' : 'The answer was: ') + m.correctText; }
   else if (m.correct){ cls = 'res-ok'; title = 'Correct!'; extra = m.streak >= 2 ? m.streak + ' in a row' : ''; }
-  else { cls = 'res-bad'; title = 'Not this time'; extra = 'The answer was: ' + m.correctText; }
+  else { cls = 'res-bad'; title = 'Not this time'; extra = (m.multi ? 'Right answers: ' : 'The answer was: ') + m.correctText; }
   render(pShell(h('div',{class:'pfull ' + cls},
     h('div',{class:'huge'}, !m.answered ? '⏱' : m.correct ? '✓' : '✗'),
     h('div',{class:'big'}, title),

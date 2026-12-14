@@ -15,3 +15,5 @@ Questions are saved in the browser you write them in. Use **Save quiz to file** 
 - Phones connect straight to the host laptop. If a phone can't join on university Wi-Fi, switch it to mobile data.
 - A phone that locks or reloads rejoins on its own and keeps its score.
 - A presentation clicker (or the right arrow / Page Down key) moves the host screens on.
+- Questions can have a picture (shown on the big screen only) and more than one correct answer.
+- Quiz files with pictures are kept on your computer, not in this repository, as the repository is public.
