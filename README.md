@@ -5,7 +5,7 @@ A live classroom quiz for USW Film & TV. Students join on their phones with a ga
 ## Using it
 
 - **Students:** go to the site link (or scan the QR code on screen), enter the PIN and a name.
-- **Lecturer:** add `?host` to the end of the site link to open the question editor, then click **Open game room**.
+- **Lecturer:** add `?host` to the end of the site link and sign in to open the question editor, then click **Open game room**. The join screen has no link to the editor.
 
 Questions are saved in the browser you write them in. Use **Save quiz to file** to keep a copy or move it to another computer, and **Import quiz** to load it again. Questions can also be imported from a CSV laid out like the template (Download CSV template in the editor).
 

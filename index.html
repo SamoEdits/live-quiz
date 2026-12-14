@@ -268,6 +268,56 @@ function parseCsv(text){
 }
 
 /* ============================================================
+   LECTURER SIGN-IN
+   A light lock to stop casual poking. Only a fingerprint (SHA-256)
+   of the username and password is stored here, never the password.
+   ============================================================ */
+const ADMIN_HASH = 'e944e547e5b31b756a3d3e6d506183b22e7299b0cb0aeed90a0a7270dfc3e3d3';
+const KEY_AUTH = 'quizlive.auth.v1';
+async function sha256(s){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+}
+function isAuthed(){
+  try{ return localStorage.getItem(KEY_AUTH) === ADMIN_HASH || sessionStorage.getItem(KEY_AUTH) === ADMIN_HASH; }catch(e){ return false; }
+}
+function hostGate(){ if (isAuthed()) editor(); else loginForm(); }
+function signOut(){
+  try{ localStorage.removeItem(KEY_AUTH); sessionStorage.removeItem(KEY_AUTH); }catch(e){}
+  loginForm();
+}
+function loginForm(errMsg){
+  const user = h('input',{placeholder:'Username', autocomplete:'username', 'aria-label':'Username', autocapitalize:'off', spellcheck:'false'});
+  const pass = h('input',{type:'password', placeholder:'Password', autocomplete:'current-password', 'aria-label':'Password'});
+  const remember = h('input',{type:'checkbox', checked:true, style:'width:18px;height:18px;accent-color:var(--accent)'});
+  let busy = false;
+  render(h('div',{class:'player'}, h('div',{class:'joinwrap'},
+    h('div',{class:'brand big'},'Quiz ', h('span',{},'Live')),
+    h('div',{class:'muted', style:'margin-bottom:14px'},'Lecturer sign-in'),
+    h('form',{class:'joinform', onsubmit: async e => {
+      e.preventDefault();
+      if (busy) return; busy = true;
+      let hash = '';
+      try{ hash = await sha256(user.value.trim().toLowerCase() + ':' + pass.value); }
+      catch(err){ busy = false; toast("This browser can't check the password here. Open the quiz from its https:// link.", true); return; }
+      if (hash === ADMIN_HASH){
+        try{ (remember.checked ? localStorage : sessionStorage).setItem(KEY_AUTH, ADMIN_HASH); }catch(err){}
+        editor();
+      } else {
+        setTimeout(() => loginForm('Wrong username or password.'), 600);
+      }
+    }},
+      user, pass,
+      h('label',{style:'display:flex;align-items:center;gap:8px;justify-content:center;color:var(--muted)'}, remember, 'Remember on this computer'),
+      h('button',{class:'btn primary big', type:'submit'},'Sign in'),
+      errMsg && h('div',{class:'err'}, errMsg)
+    ),
+    h('button',{class:'hostlink', onclick: () => playerJoinForm('')},'Joining a game? Go to the join screen')
+  )));
+  user.focus();
+}
+
+/* ============================================================
    EDITOR (host only)
    ============================================================ */
 let quiz = normaliseQuiz(store.get(KEY_QUIZ, null) || SAMPLE);
@@ -315,7 +365,7 @@ function editor(){
     h('div',{class:'topbar'},
       h('div',{class:'brand'},'Quiz ', h('span',{},'Live')),
       h('div',{class:'spacer'}),
-      h('button',{class:'btn ghost small', onclick: ()=>playerJoinForm('')},'Join as a player')
+      h('button',{class:'btn ghost small', onclick: signOut},'Sign out')
     ),
     h('section',{class:'panel'},
       h('label',{class:'lbl', for:'qtitle'},'Quiz title'),
@@ -810,7 +860,6 @@ function playerJoinForm(prefill, errMsg){
       h('button',{class:'btn primary big', type:'submit'},'Join'),
       errMsg && h('div',{class:'err'}, errMsg)
     ),
-    h('button',{class:'hostlink', onclick: editor},'Lecturer? Set up and host a quiz')
   )));
   (prefill ? nick : pin).focus();
 }
@@ -989,7 +1038,7 @@ window.addEventListener('beforeunload', e => { if (G && G.opened && G.players.si
 
 (function boot(){
   const params = new URLSearchParams(location.search);
-  if (params.has('host')) editor();
+  if (params.has('host')) hostGate();
   else playerJoinForm((params.get('join') || '').replace(/\D/g,'').slice(0,6));
 })();
 </script>
