@@ -520,7 +520,21 @@ function soundPanel(){
    EDITOR (host only)
 
    ============================================================ */
-let quiz = normaliseQuiz(store.get(KEY_QUIZ, null) || SAMPLE);
+// Pictures used on several questions are stored once ("images" list) and referenced as "#n".
+function packQuiz(qz){
+  const images = [], idx = new Map();
+  return {title: qz.title, images, questions: qz.questions.map(q => {
+    const o = Object.assign({}, q);
+    if (q.image){ if (!idx.has(q.image)){ idx.set(q.image, images.length); images.push(q.image); } o.image = '#' + idx.get(q.image); }
+    return o;
+  })};
+}
+function unpackQuiz(raw){
+  if (raw && Array.isArray(raw.images) && Array.isArray(raw.questions))
+    raw.questions = raw.questions.map(q => (q && typeof q.image === 'string' && /^#\d+$/.test(q.image)) ? Object.assign({}, q, {image: raw.images[+q.image.slice(1)] || ''}) : q);
+  return raw;
+}
+let quiz = normaliseQuiz(unpackQuiz(store.get(KEY_QUIZ, null)) || SAMPLE);
 function blankQ(){ return {text:'', options:['','','',''], correct:[0], time:30, image:''}; }
 function normaliseQuiz(q){
   const out = {title: String((q && q.title) || 'Untitled quiz'), questions: []};
@@ -536,7 +550,7 @@ function normaliseQuiz(q){
 }
 let saveWarned = false;
 function saveQuiz(){
-  try{ localStorage.setItem(KEY_QUIZ, JSON.stringify(quiz)); saveWarned = false; }
+  try{ localStorage.setItem(KEY_QUIZ, JSON.stringify(packQuiz(quiz))); saveWarned = false; }
   catch(e){ if (!saveWarned){ saveWarned = true; toast("This quiz is too big to keep in the browser (usually too many pictures). It still works now, but use Save quiz to file so you don't lose it.", true); } }
 }
 function loadPicture(file, cb){
@@ -654,7 +668,7 @@ function compile(qz){
 }
 function exportQuiz(){
   const name = (quiz.title || 'quiz').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') || 'quiz';
-  download(name + '.json', JSON.stringify(quiz, null, 2), 'application/json');
+  download(name + '.json', JSON.stringify(packQuiz(quiz)), 'application/json');
 }
 function csvTemplate(){
   const rows = [['Question','Option A','Option B','Option C','Option D','Correct','Time'],
@@ -670,7 +684,7 @@ function importFile(file){
     const text = String(reader.result || '');
     try {
       if (/\.json$/i.test(file.name) || text.trim().startsWith('{')){
-        const q = normaliseQuiz(JSON.parse(text));
+        const q = normaliseQuiz(unpackQuiz(JSON.parse(text)));
         if (!q.questions.length) throw new Error('empty');
         if (!quiz.questions.length || confirm('Replace your current questions with "' + q.title + '" (' + q.questions.length + ' questions)?')){
           quiz = q; saveQuiz(); editor(); toast('Loaded ' + q.questions.length + ' questions.');
