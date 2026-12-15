@@ -12,7 +12,7 @@
   --bg:#121218;--panel:#1d1d27;--panel2:#272734;--line:#363646;
   --text:#f4f4f7;--muted:#a6a6b8;--accent:#3dd6c0;--accent-ink:#06261f;
   --ok:#23a55a;--bad:#d93f4c;
-  --c0:#d01e3c;--c1:#1663c7;--c2:#b8730c;--c3:#2a7f12;
+  --c0:#c2410c;--c1:#0f766e;--c2:#be185d;--c3:#6d28d9;
 }
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
@@ -20,6 +20,8 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .spacer{flex:1}
+.shp{width:1em;height:1em;display:inline-block;vertical-align:-0.12em;fill:currentColor;flex:none}
+.shape{display:inline-flex;align-items:center}
 .muted{color:var(--muted)}
 .btn{border:0;border-radius:12px;padding:.7em 1.2em;background:var(--panel2);color:var(--text);font-weight:650;transition:transform .08s,filter .15s}
 .btn:hover{filter:brightness(1.12)}
@@ -116,14 +118,15 @@ textarea.field{resize:vertical;min-height:64px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:1.4vh 1.2vw;flex:1}
 .opt{border-radius:14px;padding:1.6vh 1.6vw;font-size:clamp(1.1rem,2.4vw,2.2rem);font-weight:750;display:flex;align-items:center;gap:.7em;color:#fff;min-height:13vh;position:relative}
 .opt .shape{font-size:1.2em;opacity:.9}
-.opt.dim{opacity:.28}
+.opt.dim{filter:saturate(.35) brightness(.4)}
 .opt .tick{margin-left:auto;font-size:1.3em}
 .bars{display:flex;align-items:flex-end;justify-content:center;gap:3vw;height:26vh}
 .barcol{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;width:clamp(60px,10vw,150px)}
 .barcol .n{font-size:clamp(1.2rem,2.4vw,2.2rem);font-weight:800;margin-bottom:6px}
 .barcol .b{width:100%;border-radius:10px 10px 0 0;min-height:6px;transition:height .6s cubic-bezier(.2,.8,.2,1)}
 .barcol .s{font-size:1.4rem;margin-top:6px}
-.barcol.dim{opacity:.3}
+.barcol.dim{filter:saturate(.3) brightness(.45)}
+.barcol.dim .n,.barcol.dim .s{opacity:.6}
 .stat{text-align:center;font-size:clamp(1.1rem,2vw,1.8rem);color:var(--muted)}
 .lb{display:flex;flex-direction:column;gap:1.2vh;max-width:1100px;width:100%;margin:0 auto}
 .lbrow{display:flex;align-items:center;gap:1.4vw;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:1.4vh 1.6vw;font-size:clamp(1.2rem,2.4vw,2.2rem);font-weight:700;animation:slide .35s ease both}
@@ -186,7 +189,19 @@ const KEY_QUIZ = 'quizlive.quiz.v1';
 const KEY_PID = 'quizlive.pid.v1';
 const KEY_NAME = 'quizlive.name.v1';
 const COLORS = ['var(--c0)','var(--c1)','var(--c2)','var(--c3)'];
-const SHAPES = ['▲','◆','●','■'];
+// Answer shapes: star, hexagon, plus, moon (vector, so they look the same on every device).
+const SHAPE_NAMES = ['Star','Hexagon','Plus','Moon'];
+const SHAPE_PATHS = [
+  'M12 1.6l3.1 6.6 7.2.9-5.3 4.9 1.4 7.1L12 17.6l-6.4 3.5 1.4-7.1-5.3-4.9 7.2-.9z',
+  'M12 1.8l8.8 5.1v10.2L12 22.2l-8.8-5.1V6.9z',
+  'M9.2 2.5h5.6v6.7h6.7v5.6h-6.7v6.7H9.2v-6.7H2.5V9.2h6.7z',
+  'M10.84 2.57A9.5 9.5 0 1 0 21.29 13.98A7.8 7.8 0 0 1 10.84 2.57Z'
+];
+function shape(i){
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'shp'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', SHAPE_NAMES[i]);
+  p.setAttribute('d', SHAPE_PATHS[i]); s.appendChild(p); return s;
+}
 const LETTERS = ['A','B','C','D'];
 const TIMES = [5,10,15,20,30,45,60,90,120];
 const IMG_OK = /^(data:image\/(png|jpe?g|gif|webp);base64,|https:\/\/)/i;
@@ -643,7 +658,7 @@ function questionCard(q, i){
         row.parentNode.querySelectorAll('.optrow').forEach((r,k) => r.classList.toggle('correct', q.correct.includes(k)));
       }});
       const row = h('div',{class:'optrow' + (q.correct.includes(j) ? ' correct' : '')},
-        h('div',{class:'sw', style:'background:' + COLORS[j]}, SHAPES[j]),
+        h('div',{class:'sw', style:'background:' + COLORS[j]}, shape(j)),
         h('input',{type:'text', maxlength:120, placeholder: 'Option ' + LETTERS[j] + (j >= 2 ? ' (optional)' : ''), value: q.options[j], oninput: e => { q.options[j] = e.target.value; saveQuiz(); }}),
         h('label',{}, box, 'Correct')
       );
@@ -733,6 +748,8 @@ function startGame(){
   G = {title: quiz.title.trim() || 'Quiz', questions: compile(quiz), players: new Map(), kicked: new Set(),
        phase: 'connecting', qi: -1, answers: new Map(), timer: null, qStart: 0, qEnd: 0,
        peer: null, code: null, qrEl: null, opened: false, snow: !!quiz.snow};
+  // Pictures used on many questions (like a logo banner) are decoration, so phones don't point students to them.
+  G.imgUse = new Map(); for (const q of G.questions) if (q.image) G.imgUse.set(q.image, (G.imgUse.get(q.image) || 0) + 1);
   SND.init(); if (G.snow) Snow.start(120);
   hostOpenPeer();
 }
@@ -832,7 +849,7 @@ function sendStateTo(p){
   else if (G.phase === 'countdown') send(p.conn, {t:'getready', left: Math.max(0, G.cdEnd - Date.now()), total: G.questions.length});
   else if (G.phase === 'question'){
     const q = G.questions[G.qi], a = G.answers.get(p.pid);
-    send(p.conn, {t:'question', qi:G.qi, total:G.questions.length, text:q.text, options:q.options, hasImage: !!q.image,
+    send(p.conn, {t:'question', qi:G.qi, total:G.questions.length, text:q.text, options:q.options, hasImage: !!q.image && (G.imgUse.get(q.image) || 0) <= 3,
                   timeLeft: Math.max(0, G.qEnd - Date.now()), locked: a ? a.choice : null});
   }
   else if (G.phase === 'reveal' || G.phase === 'leaderboard'){
@@ -1042,7 +1059,7 @@ function viewQuestion(){
       h('div',{class:'answered', id:'answered'})
     ),
     h('div',{class:'timebar'}, h('div',{id:'timebar', style:'width:100%'})),
-    h('div',{class:'grid' + (q.image ? ' compact' : '')}, q.options.map((o,i) => h('div',{class:'opt', style:'background:' + COLORS[i]}, h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o)))),
+    h('div',{class:'grid' + (q.image ? ' compact' : '')}, q.options.map((o,i) => h('div',{class:'opt', style:'background:' + COLORS[i]}, h('span',{class:'shape'}, shape(i)), h('span',{}, o)))),
     h('div',{class:'hostbar'}, fullscreenBtn(), soundBtn(), h('div',{class:'spacer'}), h('button',{class:'btn ghost', onclick: endQuestion},'End question now'))
   ));
   hostUpdate();
@@ -1068,7 +1085,7 @@ function viewReveal(){
   const cols = q.options.map((o,i) => {
     const b = h('div',{class:'b', style:'height:0;background:' + COLORS[i]});
     setTimeout(() => { b.style.height = (100 * counts[i] / max * 0.78) + '%'; }, 60);
-    return h('div',{class:'barcol' + (q.correct.includes(i) ? '' : ' dim')}, h('div',{class:'n'}, counts[i]), b, h('div',{class:'s'}, SHAPES[i] + (q.correct.includes(i) ? ' ✓' : '')));
+    return h('div',{class:'barcol' + (q.correct.includes(i) ? '' : ' dim')}, h('div',{class:'n'}, counts[i]), b, h('div',{class:'s'}, shape(i), q.correct.includes(i) ? ' ✓' : ''));
   });
   render(h('div',{class:'host'},
     h('div',{class:'qmeta'}, h('span',{}, 'Question ' + (G.qi+1) + ' of ' + G.questions.length)),
@@ -1076,7 +1093,7 @@ function viewReveal(){
     h('div',{class:'bars'}, cols),
     h('div',{class:'stat'}, answered ? pct + '% got it right (' + right + ' of ' + answered + ' who answered)' : 'No one answered this one.'),
     h('div',{class:'grid'}, q.options.map((o,i) => h('div',{class:'opt' + (q.correct.includes(i) ? '' : ' dim'), style:'background:' + COLORS[i]},
-      h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o), q.correct.includes(i) && h('span',{class:'tick'},'✓')))),
+      h('span',{class:'shape'}, shape(i)), h('span',{}, o), q.correct.includes(i) && h('span',{class:'tick'},'✓')))),
     h('div',{class:'hostbar'}, fullscreenBtn(), soundBtn(), h('div',{class:'spacer'}),
       last ? nextBtn('Final results ▶', finishGame) : nextBtn('Leaderboard ▶', showLeaderboard))
   ));
@@ -1292,7 +1309,7 @@ function pQuestion(m){
     h('div',{class:'pq'}, m.text),
     m.hasImage && h('div',{class:'muted', style:'text-align:center'},'Look at the big screen for the picture'),
     h('div',{class:'pgrid' + (m.options.length === 2 ? ' one' : '')}, m.options.map((o,i) =>
-      h('button',{class:'pbtn', style:'background:' + COLORS[i], onclick: () => pick(i)}, h('span',{class:'shape'}, SHAPES[i]), h('span',{}, o))))
+      h('button',{class:'pbtn', style:'background:' + COLORS[i], onclick: () => pick(i)}, h('span',{class:'shape'}, shape(i)), h('span',{}, o))))
   )));
   addTick(() => {
     const left = Math.max(0, end - Date.now());
@@ -1303,7 +1320,7 @@ function pQuestion(m){
 function pLocked(choice){
   P.view = 'locked';
   render(pShell(h('div',{class:'pfull', style:'background:' + COLORS[choice]},
-    h('div',{class:'huge'}, SHAPES[choice]),
+    h('div',{class:'huge'}, shape(choice)),
     h('div',{class:'big', style:'font-size:1.8rem'},'Answer locked in'),
     h('div',{},'Waiting for everyone else…'))));
 }
