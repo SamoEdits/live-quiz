@@ -111,6 +111,13 @@ textarea.field{resize:vertical;min-height:64px}
 .sndrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.92rem}
 .sndvol{display:flex;align-items:center;gap:10px;font-size:.9rem;color:var(--muted)}
 .sndvol input{flex:1;accent-color:var(--accent)}
+.av{display:inline-block;width:1.5em;height:1.5em;border-radius:50%;background:#2b2b38 url(avatars.webp) no-repeat;background-size:500% 1000%;flex:none;vertical-align:middle;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.chip{display:inline-flex;align-items:center;gap:.45em;padding-left:.35em}
+.lbav{width:1.4em;height:1.4em}
+.podav{width:clamp(64px,7vw,120px);height:clamp(64px,7vw,120px);margin-bottom:8px;animation:pop .5s ease both}
+.meav{width:120px;height:120px;margin-bottom:6px;animation:pop .4s ease both}
+.pbar .av{width:30px;height:30px}
+.fulllist .av{width:1.3em;height:1.3em}
 .qimg{line-height:0}
 .qimg img{max-height:36vh;max-width:56vw;border-radius:14px;display:block;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .grid.compact .opt{min-height:9vh;padding:1.1vh 1.4vw}
@@ -817,11 +824,11 @@ function hostOnMsg(conn, msg){
     } else {
       if (G.phase === 'final'){ send(conn, {t:'ended', reason:'This quiz has already finished.'}); return; }
       const name = uniqueName(cleanName(msg.name) || 'Player', pid);
-      p = {pid, name, score:0, streak:0, answers:[], conn, connected:true};
+      p = {pid, name, score:0, streak:0, answers:[], conn, connected:true, av: pickAvatar()};
       G.players.set(pid, p);
       if (G.phase === 'lobby') SND.join();
     }
-    send(conn, {t:'welcome', name:p.name, score:p.score, title:G.title, snow: G.snow});
+    send(conn, {t:'welcome', name:p.name, score:p.score, title:G.title, snow: G.snow, av: p.av});
     sendStateTo(p);
     hostUpdate();
   }
@@ -982,6 +989,18 @@ const Snow = {
     this.raf = requestAnimationFrame(t => this.loop(t));
   }
 };
+/* ---------- player icons: 50 cinema avatars from one sprite (avatars.webp, 5 x 10 grid) ---------- */
+const AV_NAMES = ['Clapperboard', 'Popcorn', 'Ticket', 'Soda', 'Cinema seats', 'Red carpet', 'Film reel', 'Film camera', 'Cinema', 'Armchair', 'Stage', '3D glasses', 'Projector', 'HD screen', 'Film strip', 'Big screen', 'Popcorn combo', 'Nachos', 'Hot dog', 'Snack tray', 'Dressing-room mirror', 'Spotlight', 'Box office', "Director's chair", 'Walk of Fame star', 'Storyboard', 'Film roll', 'Award statue', 'Laurel wreath', 'Trophy', 'Script', 'Glass award', 'Notebook', 'Lighting stand', 'Theatre doors', 'Video player', '3D TV', 'Theatre masks', 'Remote control', 'Edit suite', 'Megaphone', 'No phones', 'Countdown leader', 'Exit', 'No filming', 'Cinemagoer (Leo)', 'Cinemagoer (Mia)', 'Movie poster', 'VIP pass', 'Audience'];
+function avatar(i, cls){
+  if (i == null || i < 0 || i >= 50) return null;
+  return h('span',{class:'av' + (cls ? ' ' + cls : ''), role:'img', 'aria-label': AV_NAMES[i], title: AV_NAMES[i],
+    style:'background-position:' + (i % 5) * 25 + '% ' + (Math.floor(i / 5) * 100 / 9).toFixed(3) + '%'});
+}
+function pickAvatar(){
+  const used = new Set([...G.players.values()].map(p => p.av));
+  const all = [...Array(50).keys()], free = all.filter(i => !used.has(i)), pool = free.length ? free : all;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 /* ---------- auto-advance after the answer reveal and the leaderboard ---------- */
 const KEY_SET = 'quizlive.settings.v1';
 let gameSet = Object.assign({auto: 20}, store.get(KEY_SET, {}));
@@ -1045,7 +1064,7 @@ function fillPlayers(){
   if (!box) return;
   const ps = [...G.players.values()];
   cnt.textContent = ps.length + (ps.length === 1 ? ' player' : ' players');
-  box.replaceChildren(...(ps.length ? ps.map(p => h('button',{class:'chip' + (p.connected ? '' : ' off'), title: p.connected ? 'Remove' : 'Disconnected', onclick: () => kick(p)}, p.name))
+  box.replaceChildren(...(ps.length ? ps.map(p => h('button',{class:'chip' + (p.connected ? '' : ' off'), title: p.connected ? 'Remove' : 'Disconnected', onclick: () => kick(p)}, avatar(p.av), p.name))
                                     : [h('div',{class:'muted', style:'font-size:1.3rem'},'Waiting for players…')]));
 }
 
@@ -1106,7 +1125,7 @@ function viewLeaderboard(){
     h('h1',{class:'title'},'Leaderboard'),
     h('div',{class:'muted', style:'text-align:center'}, 'After question ' + (G.qi+1) + ' of ' + G.questions.length),
     h('div',{class:'lb'}, top.length ? top.map((p,i) => h('div',{class:'lbrow', style:'animation-delay:' + (i*0.08) + 's'},
-      h('span',{class:'r'}, ordinal(rankOf(p))), h('span',{}, p.name),
+      h('span',{class:'r'}, ordinal(rankOf(p))), avatar(p.av, 'lbav'), h('span',{}, p.name),
       p.streak >= 3 && h('span',{class:'st'}, p.streak + ' in a row'),
       h('span',{class:'sc'}, fmt(p.score)))) : h('div',{class:'muted', style:'text-align:center'},'No players yet.')),
     h('div',{class:'spacer'}),
@@ -1122,11 +1141,12 @@ function viewFinal(){
     h('div',{class:'podium'}, podCfg.map((c,k) => {
       const p = ps[c.i];
       return h('div',{class:'pod', style: p ? '' : 'visibility:hidden'},
+        p && avatar(p.av, 'podav'),
         h('div',{class:'nm'}, p ? p.name : '-'),
         h('div',{class:'ps'}, p ? fmt(p.score) + ' pts' : ''),
         h('div',{class:'blk', style:'height:' + c.h + ';background:' + c.c + ';animation-delay:' + (k === 1 ? 0.9 : k === 0 ? 0.5 : 0.1) + 's'}, p ? String(rankOf(p)) : ''));
     })),
-    ps.length > 3 && h('div',{class:'fulllist'}, ps.slice(3).map(p => h('div',{}, h('span',{class:'muted'}, ordinal(rankOf(p))), h('span',{}, p.name), h('span',{class:'sc'}, fmt(p.score))))),
+    ps.length > 3 && h('div',{class:'fulllist'}, ps.slice(3).map(p => h('div',{}, h('span',{class:'muted'}, ordinal(rankOf(p))), avatar(p.av), h('span',{}, p.name), h('span',{class:'sc'}, fmt(p.score))))),
     h('div',{class:'spacer'}),
     h('div',{class:'hostbar'},
       h('button',{class:'btn ghost', onclick: () => closeRoom()},'Close room'),
@@ -1252,7 +1272,7 @@ function scheduleRetry(){
 
 function pShell(body, bg){
   return h('div',{class:'player ' + (bg || '')},
-    h('div',{class:'pbar'}, h('span',{}, P ? P.name : ''), h('span',{class:'sc'}, fmt(P ? P.score : 0))),
+    h('div',{class:'pbar'}, P && avatar(P.av), h('span',{}, P ? P.name : ''), h('span',{class:'sc'}, fmt(P ? P.score : 0))),
     body);
 }
 function pReconnecting(){
@@ -1264,7 +1284,7 @@ function pReconnecting(){
 function playerOnMsg(m){
   if (!P || !m || typeof m !== 'object') return;
   switch (m.t){
-    case 'welcome': P.joined = true; P.name = m.name; P.score = m.score || 0; P.title = m.title; if (m.snow) Snow.start(70); else Snow.stop(); break;
+    case 'welcome': P.joined = true; P.name = m.name; P.score = m.score || 0; P.title = m.title; P.av = m.av; if (m.snow) Snow.start(70); else Snow.stop(); break;
     case 'getready': pGetReady(m); break;
     case 'lobby': pWaiting("You're in!", 'Look for your name on the screen. The quiz will start soon.'); break;
     case 'wait': pWaiting("You're in!", 'You\'ll join from the next question.'); break;
@@ -1292,7 +1312,7 @@ function pGetReady(m){
 }
 function pWaiting(title, sub){
   P.view = 'wait';
-  render(pShell(h('div',{class:'pfull'}, h('div',{class:'big'}, title), h('div',{class:'muted'}, sub), P.title && h('div',{class:'muted', style:'margin-top:20px'}, P.title))));
+  render(pShell(h('div',{class:'pfull'}, avatar(P.av, 'meav'), h('div',{class:'big'}, title), P.av != null && h('div',{style:'font-weight:700'}, 'Your icon: ' + AV_NAMES[P.av]), h('div',{class:'muted'}, sub), P.title && h('div',{class:'muted', style:'margin-top:20px'}, P.title))));
 }
 function pQuestion(m){
   if (m.locked != null){ pLocked(m.choice != null ? m.choice : m.locked); return; }
