@@ -996,9 +996,11 @@ function avatar(i, cls){
   return h('span',{class:'av' + (cls ? ' ' + cls : ''), role:'img', 'aria-label': AV_NAMES[i], title: AV_NAMES[i],
     style:'background-position:' + (i % 5) * 25 + '% ' + (Math.floor(i / 5) * 100 / 9).toFixed(3) + '%'});
 }
+// Not used as player icons: No phones, Exit, No filming (they read as warnings, not avatars).
+const AV_SKIP = new Set([41, 43, 44]);
 function pickAvatar(){
   const used = new Set([...G.players.values()].map(p => p.av));
-  const all = [...Array(50).keys()], free = all.filter(i => !used.has(i)), pool = free.length ? free : all;
+  const all = [...Array(50).keys()].filter(i => !AV_SKIP.has(i)), free = all.filter(i => !used.has(i)), pool = free.length ? free : all;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 /* ---------- auto-advance after the answer reveal and the leaderboard ---------- */
