@@ -127,9 +127,11 @@ textarea.field{resize:vertical;min-height:64px}
 .pbar .av{width:30px;height:30px}
 .fulllist .av{width:1.3em;height:1.3em}
 /* ---------- lobby: two phones ---------- */
-.lobby2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3vw;align-items:stretch;height:100vh;overflow:hidden}
-.logo-corner{position:fixed;top:2.2vh;left:2.6vw;height:12vh;width:auto;z-index:3}
-.stage{position:relative;height:84vh;aspect-ratio:2381/2712;align-self:end;container-type:inline-size;max-width:56vw}
+.lobby2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3vw;align-items:stretch;height:100vh;overflow:hidden}
+.logo-corner{height:clamp(80px,12vh,140px);width:auto;flex:none}
+.side-head{display:flex;align-items:center;gap:clamp(14px,1.6vw,28px)}
+.side-headtext{display:flex;flex-direction:column;gap:1vh;min-width:0}
+.stage{position:relative;height:88vh;aspect-ratio:2381/2712;align-self:end;justify-self:end;container-type:inline-size;max-width:56vw}
 .stage .frame{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
 .scr{position:absolute;z-index:1;overflow:hidden;border-radius:11.5% / 5.3%;display:flex;flex-direction:column;align-items:center;text-align:center}
 .scr-l{left:2%;top:14.85%;width:43.75%;height:83.35%;background:#c00 url(blorenge-blur.webp) 30% 50% / cover no-repeat;color:#fff;padding:9cqw 3cqw 4cqw;gap:1.4cqw;justify-content:center}
@@ -150,7 +152,7 @@ textarea.field{resize:vertical;min-height:64px}
 .m-grid{flex:1;align-self:stretch;display:grid;grid-template-columns:1fr 1fr;gap:1.4cqw}
 .m-btn{border-radius:2cqw;color:#fff;font-weight:750;font-size:2.2cqw;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;text-shadow:0 1px 2px rgba(0,0,0,.35)}
 .m-btn .shape{font-size:4.6cqw}
-.side{display:flex;flex-direction:column;gap:2vh;min-width:0;padding-top:4vh;padding-bottom:1vh;overflow:hidden}
+.side{display:flex;flex-direction:column;gap:2.2vh;min-width:0;padding-bottom:1vh;overflow:hidden}
 .side-title{margin:0;font-size:clamp(1.6rem,3vw,3rem);line-height:1.1}
 .side-join{font-size:clamp(1.1rem,1.8vw,1.7rem);color:var(--muted)}
 .side-join b{color:var(--text)}
@@ -1096,11 +1098,12 @@ function viewLobby(){
     h('div',{class:'m-grid'}, [0,1,2,3].map(i => h('div',{class:'m-btn', style:'background:' + COLORS[i]}, h('span',{class:'shape'}, shape(i)), h('span',{}, 'Answer ' + LETTERS[i]))))
   );
   render(h('div',{class:'host lobby2'},
-    h('img',{class:'logo logo-corner', src:'usw-film-logo.png', alt:'USW Film'}),
-    h('div',{class:'stage'}, joinScreen, demoScreen, h('img',{class:'frame', src:'phones-frame.webp', alt:''})),
     h('div',{class:'side'},
-      h('h2',{class:'side-title'}, G.title),
-      h('div',{class:'side-join'}, isFile ? 'Join with game PIN ' : 'Join at ', !isFile && h('b',{}, shortUrl()), !isFile && ' with PIN ', h('b',{class:'side-pin'}, pin)),
+      h('div',{class:'side-head'},
+        h('img',{class:'logo logo-corner', src:'usw-film-logo.png', alt:'USW Film'}),
+        h('div',{class:'side-headtext'},
+          h('h2',{class:'side-title'}, G.title),
+          h('div',{class:'side-join'}, isFile ? 'Join with game PIN ' : 'Join at ', !isFile && h('b',{}, shortUrl()), !isFile && ' with PIN ', h('b',{class:'side-pin'}, pin)))),
       isFile && h('div',{class:'warn'},'This page is open as a file on your computer, so phones can\'t use a link or QR code to it. Put the file online (for example GitHub Pages) and open it from there. Students on the hosted page can still join this room by typing the PIN.'),
       h('div',{class:'lobby-mid'}, h('span',{class:'count', id:'pcount'})),
       h('div',{class:'chips', id:'players'}),
@@ -1111,7 +1114,8 @@ function viewLobby(){
         nextBtn('Start quiz ▶', () => { if (!G.players.size && !confirm('No one has joined yet. Start anyway?')) return; startCountdown(); })
       ),
       h('div',{class:'muted', style:'font-size:.9rem'},'Click a name to remove it. Phones not connecting? Try mobile data.')
-    )
+    ),
+    h('div',{class:'stage'}, joinScreen, demoScreen, h('img',{class:'frame', src:'phones-frame.webp', alt:''}))
   ));
   fillPlayers();
 }
