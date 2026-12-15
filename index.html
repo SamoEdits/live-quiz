@@ -41,7 +41,8 @@ button{cursor:pointer}
 .brand{font-weight:800;letter-spacing:-.02em;font-size:1.25rem}
 .brand span{color:var(--accent-text)}
 .logo{display:block;height:auto;user-select:none}
-.logo-join{width:min(190px,48vw);margin:0 auto 14px}
+.logo-join{width:min(120px,30vw)}
+.phead{padding:16px 18px 0}
 .logo-top{height:38px;width:auto}
 .logo-lobby{height:clamp(110px,15vw,210px);width:auto}
 .logo-q{height:46px;width:auto}
@@ -297,6 +298,28 @@ function toast(msg, isErr){
 }
 function ordinal(n){ const s=['th','st','nd','rd'], v=n%100; return n + (s[(v-20)%10] || s[v] || s[0]); }
 function fmt(n){ return Number(n||0).toLocaleString('en-GB'); }
+// Names that shouldn't appear on the big screen. Stored encoded so the list isn't on show in the source.
+// WORDS: blocked anywhere in the name, even run together or spaced out. WHOLE: blocked only as a word on its own,
+// so ordinary names that contain them (Dickens, Hancock, Cassidy, Grape) are still fine.
+const BAD = (() => {
+  const d = s => atob(s).split(',');
+  return {
+    words: d('ZnVjayxmY2ssZmN1ayxjdW50LHNoaXQsc2hpdGUsd2Fuayx0d2F0LGJvbGxvY2ssYmVsbGVuZCxrbm9iaGVhZCxkaWNraGVhZCxjb2NraGVhZCxjb2Nrc3VjayxhcnNlaG9sZSxhc3Nob2xlLGJhc3RhcmQsYml0Y2gsc2x1dCx3aG9yZSxwdXNzeSxwZW5pcyx2YWdpbmEsZGlsZG8saml6eixzcHVuayxwb3JuLGJvbmVyLGJsb3dqb2IsaGFuZGpvYixyaW1qb2IsdGl0d2FuayxiaWdkaWNrLG5pZ2dlcixuaWdnYSxmYWdnb3QscmV0YXJkLHNwYXN0aWMsdHJhbm55LHNoZW1hbGUscGFlZG8scGVkb3BoaWxlLHBhZWRvcGhpbGUsaGl0bGVyLGhlaWxoaXRsZXIsa2trLHdldGJhY2ssZ3lwbyxwaWtleSx0b3dlbGhlYWQscmFnaGVhZCxjaGlua3ksZ29sbGl3b2csc2FuZG5pZ2dlcixtb3RoZXJmLGNhY2h1LHR3bGxkaW4sbWlrZWh1bnQsbWlrZW94bG9uZyxtaWtlaGF3ayxodWdoamFzcw=='),
+    whole: new Set(d('ZGljayxkaWNrcyxjb2NrLGNvY2tzLGtub2IscHJpY2ssYXJzZSxhc3MsdGl0LHRpdHMsdGl0dHksdGl0dGllcyxib29iLGJvb2JzLGN1bSxzZXgsc2V4eSxhbmFsLGFudXMsZmFnLGZhZ3MscGFraSxwYWtpcyxjaGluayxjaGlua3MsZ29vayxzcGF6LHNwYXp6LGR5a2UsZHlrZXMscmFwZSxyYXBlZCxyYXBpbmcscmFwaXN0LG5vbmNlLHBlZG8scGVkb3MsaG9tbyx3b2cseWlkLGtpa2UsZ3lwcG8scGFra2ksc2tldCxza2FuayxtaW5nZSxmYW5ueSxjb250LGNvYyxwaXNzLHBpc3NlZCxjcmFwLGZ1ayxmdXEsbmF6aSxuYXppcyxjb29uLGNvb25z')),
+  };
+})();
+function rudeName(s){
+  const leet = {'0':'o','1':'i','!':'i','|':'i','3':'e','4':'a','@':'a','5':'s','$':'s','7':'t','8':'b','9':'g','+':'t'};
+  const low = String(s||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'')
+    .replace(/[0-9!|@$+]/g, c => leet[c] || c);
+  // Real words and places that happen to contain a blocked word
+  let squash = low.replace(/[^a-z]/g,'');
+  for (const ok of ['scunthorpe','penistone','shiitake','shitake','ashitaka','matsushita','therapist']) squash = squash.split(ok).join('');
+  const single = squash.replace(/(.)\1+/g,'$1');
+  for (const w of BAD.words) if (squash.includes(w) || single.includes(w)) return true;
+  for (const w of low.split(/[^a-z]+/)) if (w && (BAD.whole.has(w) || BAD.whole.has(w.replace(/(.)\1+/g,'$1')))) return true;
+  return BAD.whole.has(squash) || BAD.whole.has(single);
+}
 function cleanName(s){ return String(s||'').replace(/[\u0000-\u001f\u007f]/g,'').replace(/\s+/g,' ').trim().slice(0,20); }
 function randId(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
 function centerMsg(title, sub, ...extra){
@@ -367,8 +390,9 @@ function loginForm(errMsg){
   const pass = h('input',{type:'password', placeholder:'Password', autocomplete:'current-password', 'aria-label':'Password'});
   const remember = h('input',{type:'checkbox', checked:true, style:'width:18px;height:18px;accent-color:var(--accent)'});
   let busy = false;
-  render(h('div',{class:'player'}, h('div',{class:'joinwrap'},
-    h('img',{class:'logo logo-join', src:'usw-film-logo.png', alt:'USW Film'}),
+  render(h('div',{class:'player'},
+    h('div',{class:'phead'}, h('img',{class:'logo logo-join', src:'usw-film-logo.png', alt:'USW Film'})),
+    h('div',{class:'joinwrap'},
     h('div',{class:'brand big'},'Quiz ', h('span',{},'Live')),
     h('div',{class:'muted', style:'margin-bottom:14px'},'Lecturer sign-in'),
     h('form',{class:'joinform', onsubmit: async e => {
@@ -865,6 +889,7 @@ function hostOnMsg(conn, msg){
       p.conn = conn; p.connected = true;
     } else {
       if (G.phase === 'final'){ send(conn, {t:'ended', reason:'This quiz has already finished.'}); return; }
+      if (rudeName(msg.name)){ send(conn, {t:'badname'}); setTimeout(() => { try{ conn.close(); }catch(e){} }, 400); return; }
       const name = uniqueName(cleanName(msg.name) || 'Player', pid);
       p = {pid, name, score:0, streak:0, answers:[], conn, connected:true, av: pickAvatar()};
       G.players.set(pid, p);
@@ -1253,14 +1278,16 @@ function playerJoinForm(prefill, errMsg){
   if (P){ P.closedByUs = true; try{ P.peer && P.peer.destroy(); }catch(e){} P = null; }
   const pin = h('input',{inputmode:'numeric', pattern:'[0-9 ]*', placeholder:'Game PIN', maxlength:7, autocomplete:'off', value: prefill || '', 'aria-label':'Game PIN'});
   const nick = h('input',{placeholder:'Your name', maxlength:20, autocomplete:'off', value: store.get(KEY_NAME,'') || '', 'aria-label':'Your name'});
-  render(h('div',{class:'player'}, h('div',{class:'joinwrap'},
-    h('img',{class:'logo logo-join', src:'usw-film-logo.png', alt:'USW Film'}),
+  render(h('div',{class:'player'},
+    h('div',{class:'phead'}, h('img',{class:'logo logo-join', src:'usw-film-logo.png', alt:'USW Film'})),
+    h('div',{class:'joinwrap'},
     h('div',{class:'brand big'},'Quiz ', h('span',{},'Live')),
     h('form',{class:'joinform', onsubmit: e => {
       e.preventDefault();
       const code = pin.value.replace(/\D/g,''), name = cleanName(nick.value);
       if (code.length !== 6){ toast('The game PIN is the 6-digit number on the screen.', true); pin.focus(); return; }
       if (!name){ toast('Type a name so you show up on the screen.', true); nick.focus(); return; }
+      if (rudeName(name)){ toast("That name isn't allowed. Please choose a different one.", true); nick.value = ''; nick.focus(); return; }
       store.set(KEY_NAME, name);
       playerBegin(code, name);
     }},
@@ -1359,6 +1386,10 @@ function playerOnMsg(m){
       P.closedByUs = true; try{ P.peer.destroy(); }catch(e){}
       render(pShell(h('div',{class:'pfull'}, h('div',{class:'big'},'Game over'), h('div',{class:'muted'}, m.reason || 'The game has ended.'),
         h('button',{class:'btn', onclick: () => playerJoinForm('')},'Join another game'))));
+      break;
+    case 'badname':
+      P.closedByUs = true; try{ P.peer.destroy(); }catch(e){}
+      { const code = P.code; P = null; store.set(KEY_NAME, ''); playerJoinForm(code, "That name isn't allowed. Please choose a different one."); }
       break;
     case 'kicked':
       P.closedByUs = true; try{ P.peer.destroy(); }catch(e){}
