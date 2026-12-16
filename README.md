@@ -1,6 +1,6 @@
 # Live Quiz
 
-A live classroom quiz for USW Film & TV. Students join on their phones with a game PIN (no accounts) and answer against the clock. Scores, a leaderboard after each question and a final podium are shown on the projector, and results download as a CSV.
+A live classroom quiz for easy customisation. Students join on their phones with a game PIN (no accounts) and answer against the clock. Scores, a leaderboard after each question and a final podium are shown on the projector, and results download as a CSV.
 
 ## Using it
 
