@@ -320,6 +320,17 @@ function rudeName(s){
   for (const w of low.split(/[^a-z]+/)) if (w && (BAD.whole.has(w) || BAD.whole.has(w.replace(/(.)\1+/g,'$1')))) return true;
   return BAD.whole.has(squash) || BAD.whole.has(single);
 }
+// Connection servers. STUN finds a direct route; the Metered TURN relay ("live-quiz" credential)
+// passes messages along when mobile networks or hotspots block a direct route.
+const TURN_USER = 'c90ce585c513e449456a7dac', TURN_PASS = 'fLbJ5R1VzLZmvipC';
+const PEER_OPTS = {debug: 1, config: {iceServers: [
+  {urls: 'stun:stun.l.google.com:19302'},
+  {urls: 'stun:stun.relay.metered.ca:80'},
+  {urls: 'turn:global.relay.metered.ca:80', username: TURN_USER, credential: TURN_PASS},
+  {urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: TURN_USER, credential: TURN_PASS},
+  {urls: 'turn:global.relay.metered.ca:443', username: TURN_USER, credential: TURN_PASS},
+  {urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: TURN_USER, credential: TURN_PASS},
+]}};
 function cleanName(s){ return String(s||'').replace(/[\u0000-\u001f\u007f]/g,'').replace(/\s+/g,' ').trim().slice(0,20); }
 function randId(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36); }
 function centerMsg(title, sub, ...extra){
@@ -831,7 +842,7 @@ function startGame(){
 function hostOpenPeer(){
   const code = String(Math.floor(100000 + Math.random() * 900000));
   render(centerMsg('Opening a game room…', 'Connecting to the matchmaking server.'));
-  const peer = new Peer(PREFIX + code, {debug: 1});
+  const peer = new Peer(PREFIX + code, PEER_OPTS);
   G.peer = peer;
   peer.on('open', () => {
     if (!G || G.peer !== peer) return;
@@ -1320,7 +1331,7 @@ function playerConnect(){
   if (!P.joined) render(centerMsg('Joining…', 'Game PIN ' + P.code));
   else pReconnecting();
   const me = P;
-  const peer = new Peer({debug: 1});
+  const peer = new Peer(PEER_OPTS);
   me.peer = peer;
   const giveUp = setTimeout(() => { if (P === me && me.peer === peer && !(me.conn && me.conn.open)) connFailed(); }, 15000);
   peer.on('open', () => {
